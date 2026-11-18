@@ -1,7 +1,9 @@
 import { Button, Space } from "antd";
 import { ArrowLeftOutlined, PrinterOutlined } from "@ant-design/icons";
-import { useNavigate, useParams } from "react-router-dom";
-import { RFQS, POS, item, supplier, rfq as getRFQ, po as getPO } from "../data/mock";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Select, Spin } from "antd";
+import { useApi } from "../api";
+import { item, supplier } from "../data/lookups";
 import { fmt } from "../components/ui";
 
 const DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
@@ -28,15 +30,16 @@ const PRINT_ADDR = {
   "Kho Tân Bình": "kho Tân Bình, số 123 Đường Số 7, Khu công nghiệp Tân Bình, Thành phố Hồ Chí Minh",
   "Kho Bình Dương": "kho Bình Dương, Lô B2, Khu công nghiệp VSIP, Thuận An, Bình Dương",
 };
-const longDate = (d) => { const [dd, mm, yy] = d.split("/"); return `ngày ${dd} tháng ${mm} năm ${yy}`; };
+const Wait = () => <div style={{ padding: 120, textAlign: "center" }}><Spin size="large" /></div>;
+const longDate = (d) => { if (!d) return "…";  const [dd, mm, yy] = d.split("/"); return `ngày ${dd} tháng ${mm} năm ${yy}`; };
 
-function Sheet({ children, back }) {
+function Sheet({ children, back, tools }) {
   const nav = useNavigate();
   return (
     <div className="print-wrap">
       <div className="print-toolbar">
         <Button icon={<ArrowLeftOutlined />} onClick={() => nav(back)}>Quay lại</Button>
-        <Space><span style={{ color: "rgba(0,0,0,.45)" }}>Khổ A4 · Times New Roman · lề 20/20/30/15 mm</span>
+        <Space>{tools}<span style={{ color: "rgba(0,0,0,.45)" }}>Khổ A4 · Times New Roman</span>
           <Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>In / Lưu PDF</Button></Space>
       </div>
       <div className="a4">{children}</div>
@@ -57,12 +60,16 @@ function Header({ no, date }) {
 /* MH-25 · Mẫu in RFQ (UC-06) */
 export function PrintRFQ() {
   const { code } = useParams();
-  const r = getRFQ(code) || RFQS[2];
-  const s = supplier(r.suppliers[0]);
-  const m = {};
-  r.lines.forEach((l) => { m[l.item] = m[l.item] || { item: l.item, qty: 0, needed: l.needed }; m[l.item].qty += l.qty; });
+  const [params, setParams] = useSearchParams();
+  const q = useApi(`/rfqs/${code}`);
+  if (!q.data) return q.error ? <p style={{ padding: 40 }}>{q.error}</p> : <Wait />;
+  const r = q.data;
+  const supCode = params.get("supplier") || r.suppliers[0];
+  const s = supplier(supCode);
+  const m = Object.fromEntries(r.items.map((x) => [x.item, x]));
   return (
-    <Sheet back={`/rfq/${r.code}`}>
+    <Sheet back={`/rfq/${r.code}`} tools={r.suppliers.length > 1 && <Select style={{ width: 260 }} value={supCode} onChange={(v) => setParams({ supplier: v })}
+      options={r.suppliers.map((c) => ({ value: c, label: `Gửi: ${supplier(c).name}` }))} />}>
       <Header no={r.code} date={r.createdAt} />
       <div className="doctitle">YÊU CẦU BÁO GIÁ</div>
       <div className="docsub">Về việc báo giá nguyên phụ liệu may mặc</div>
@@ -74,7 +81,7 @@ export function PrintRFQ() {
           <tr key={l.item}><td className="c">{i + 1}</td><td>{l.item} – {item(l.item).name}{item(l.item).spec ? `, ${item(l.item).spec}` : ""}</td>
             <td className="c">{item(l.item).unit}</td><td className="r">{fmt(l.qty)}</td><td className="c">{l.needed}</td></tr>))}</tbody>
       </table>
-      <p className="indent">Báo giá xin ghi rõ: đơn giá (đồng Việt Nam), thời gian giao hàng và điều kiện thanh toán; địa điểm giao hàng tại kho Tân Bình, số 123 Đường Số 7, Khu công nghiệp Tân Bình, Thành phố Hồ Chí Minh.</p>
+      <p className="indent">Báo giá xin ghi rõ: đơn giá (đồng Việt Nam), thời gian giao hàng và điều kiện thanh toán.{r.note ? ` Lưu ý: ${r.note.charAt(0).toLowerCase() + r.note.slice(1)}.` : ""}</p>
       <p className="indent">Thời hạn gửi báo giá: trước {longDate(r.deadline)}, qua thư điện tử mua.hang@boofashion.vn hoặc gửi trực tiếp đến Bộ phận Mua hàng &amp; Cung ứng.</p>
       <p className="indent">Trân trọng cảm ơn sự hợp tác của Quý Công ty./.</p>
       <div className="sign">
@@ -88,7 +95,9 @@ export function PrintRFQ() {
 /* MH-27 · Mẫu in PO (UC-18) */
 export function PrintPO() {
   const { code } = useParams();
-  const p = getPO(code) || POS[0];
+  const q = useApi(`/pos/${code}`);
+  if (!q.data) return q.error ? <p style={{ padding: 40 }}>{q.error}</p> : <Wait />;
+  const p = q.data;
   const s = supplier(p.supplier);
   const total = p.lines.reduce((a, l) => a + l.qty * l.price, 0);
   return (
@@ -96,25 +105,25 @@ export function PrintPO() {
       <Header no={p.code} date={p.createdAt} />
       <div className="doctitle">ĐƠN ĐẶT HÀNG</div>
       <div className="docsub">Theo đề xuất mua hàng số {p.proposal}</div>
-      <p>Bên bán: {s.name}; mã số thuế: {s.taxCode}; địa chỉ: {s.address}; người liên hệ: {s.contact}, điện thoại {s.phone}.</p>
-      <p>Bên mua: Công ty BOO Fashion; người liên hệ: ông Nguyễn Văn A, Bộ phận Mua hàng &amp; Cung ứng.</p>
+      <p>Bên bán: {[s.name, s.taxCode && `mã số thuế: ${s.taxCode}`, s.address && `địa chỉ: ${s.address}`, s.contact && `người liên hệ: ${s.contact}${s.phone ? `, điện thoại ${s.phone}` : ""}`].filter(Boolean).join("; ")}.</p>
+      <p>Bên mua: Công ty BOO Fashion; người liên hệ: {p.creator}, Bộ phận Mua hàng &amp; Cung ứng.</p>
       <p>Bên mua đặt mua các mặt hàng sau:</p>
       <table>
         <thead><tr><th style={{ width: "7%" }}>STT</th><th>Tên mặt hàng</th><th style={{ width: "11%" }}>Đơn vị tính</th><th style={{ width: "13%" }}>Số lượng</th><th style={{ width: "14%" }}>Đơn giá (đồng)</th><th style={{ width: "17%" }}>Thành tiền (đồng)</th></tr></thead>
         <tbody>
-          {p.lines.map((l, i) => (<tr key={l.item}><td className="c">{i + 1}</td><td>{l.item} – {item(l.item).name}</td><td className="c">{item(l.item).unit}</td>
+          {p.lines.map((l, i) => (<tr key={l.id}><td className="c">{i + 1}</td><td>{l.item} – {item(l.item).name}</td><td className="c">{item(l.item).unit}</td>
             <td className="r">{fmt(l.qty)}</td><td className="r">{fmt(l.price)}</td><td className="r">{fmt(l.qty * l.price)}</td></tr>))}
           <tr><td /><td colSpan={4}><b>Tổng cộng</b></td><td className="r"><b>{fmt(total)}</b></td></tr>
         </tbody>
       </table>
       <p><i>Số tiền bằng chữ: {toWords(total)}.</i></p>
       <p>1. Thời gian giao hàng: {longDate(p.expectedDate)}.</p>
-      <p>2. Địa điểm giao hàng: {PRINT_ADDR[p.location]}.</p>
-      <p>3. Điều kiện thanh toán: {p.payment.toLowerCase()} kể từ ngày nhận đủ hàng đạt yêu cầu.</p>
+      <p>2. Địa điểm giao hàng: {PRINT_ADDR[p.location] || p.address}.</p>
+      <p>3. Điều kiện thanh toán: {p.payment ? `${p.payment.charAt(0).toLowerCase() + p.payment.slice(1)} kể từ ngày nhận đủ hàng đạt yêu cầu` : "theo thỏa thuận giữa hai bên"}.</p>
       {p.additionalTerms && <p>4. Điều khoản bổ sung: {p.additionalTerms.charAt(0).toLowerCase() + p.additionalTerms.slice(1)}.</p>}
       <div className="sign">
-        <div><div className="role">ĐẠI DIỆN BÊN BÁN</div><div className="note">(Ký, ghi rõ họ tên, đóng dấu)</div><div className="name">{s.contact}</div></div>
-        <div><div className="role">ĐẠI DIỆN BÊN MUA</div><div className="note">(Ký, ghi rõ họ tên)</div><div className="name">Nguyễn Văn A</div></div>
+        <div><div className="role">ĐẠI DIỆN BÊN BÁN</div><div className="note">(Ký, ghi rõ họ tên, đóng dấu)</div><div className="name">{s.contact || " "}</div></div>
+        <div><div className="role">ĐẠI DIỆN BÊN MUA</div><div className="note">(Ký, ghi rõ họ tên)</div><div className="name">{p.creator}</div></div>
       </div>
     </Sheet>
   );

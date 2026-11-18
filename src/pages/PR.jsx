@@ -1,27 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, Tabs, App, Alert, Steps, Typography } from "antd";
+import { useMemo, useState } from "react";
+import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, Tabs, App, Steps, Typography } from "antd";
 import { PlusOutlined, DeleteOutlined, SearchOutlined, SendOutlined, SaveOutlined } from "@ant-design/icons";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { useAuth } from "../auth";
-import { ROLES, PRS, PR_HISTORY, ITEMS, DEPARTMENTS, item, itemLabel, pr as getPR } from "../data/mock";
-import { PageHead, StatusTag, Info, HistoryTable, fmt, dash } from "../components/ui";
+import { api, useApi, isoDate } from "../api";
+import { ROLES } from "../data/constants";
+import { departments, item, itemLabel, itemOptions } from "../data/lookups";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash } from "../components/ui";
 
 const D = "DD/MM/YYYY";
-const itemOptions = ITEMS.map((i) => ({ value: i.code, label: itemLabel(i.code) }));
+const inRange = (s, r) => !r || (dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
 
 /* MH-03 · Danh sách PR (UC-04) */
 export function PRList() {
   const { user } = useAuth();
   const nav = useNavigate();
   const isReq = user.role === ROLES.BPYC;
+  const q = useApi("/prs");
   const [f, setF] = useState({});
-  const data = PRS.filter((p) => (isReq ? p.department === user.department : p.status !== "Nháp"))
-    .filter((p) => !f.code || p.code.includes(f.code.toUpperCase()))
+  const [form] = Form.useForm();
+  const data = (q.data || [])
+    .filter((p) => !f.code || p.code.includes(f.code.trim().toUpperCase()))
     .filter((p) => !f.dept || p.department === f.dept)
     .filter((p) => !f.status || p.status === f.status)
+    .filter((p) => inRange(p.createdAt, f.date))
     .filter((p) => !f.item || p.lines.some((l) => l.item === f.item));
-  const [form] = Form.useForm();
 
   return (
     <div className="page-stack">
@@ -31,18 +35,18 @@ export function PRList() {
         <Form form={form} layout="vertical" onFinish={setF}>
           <Row gutter={16} align="bottom">
             <Col span={4}><Form.Item label="Mã PR" name="code"><Input placeholder="PR-2026-..." allowClear /></Form.Item></Col>
-            {!isReq && <Col span={4}><Form.Item label="Bộ phận" name="dept"><Select allowClear placeholder="Tất cả" options={DEPARTMENTS.map((d) => ({ value: d, label: d }))} /></Form.Item></Col>}
+            {!isReq && <Col span={4}><Form.Item label="Bộ phận" name="dept"><Select allowClear placeholder="Tất cả" options={departments().map((d) => ({ value: d, label: d }))} /></Form.Item></Col>}
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả"
               options={(isReq ? ["Nháp"] : []).concat(["Đã gửi", "Đã tổng hợp", "Đang xử lý mua hàng", "Đã hoàn tất"]).map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={5}><Form.Item label="Ngày lập" name="date"><DatePicker.RangePicker format={D} style={{ width: "100%" }} placeholder={["Từ ngày", "Đến ngày"]} /></Form.Item></Col>
-            <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear showSearch placeholder="Tất cả" options={itemOptions} optionFilterProp="label" /></Form.Item></Col>
+            <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear showSearch placeholder="Tất cả" options={itemOptions()} optionFilterProp="label" /></Form.Item></Col>
             <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>
       <Card styles={{ body: { padding: 0 } }}>
-        <Table rowKey="code" dataSource={data}
-          pagination={{ total: isReq ? data.length : 128, pageSize: 10, showTotal: (t) => `Tổng ${t} PR`, showSizeChanger: false }}
+        <Table rowKey="code" dataSource={data} loading={q.loading}
+          pagination={{ pageSize: 10, showTotal: (t) => `Tổng ${t} PR`, showSizeChanger: false }}
           columns={[
             { title: "Mã PR", dataIndex: "code", render: (v) => <Link to={`/pr/${v}`}>{v}</Link> },
             { title: "Bộ phận", dataIndex: "department" },
@@ -61,28 +65,35 @@ export function PRList() {
 /* MH-04 · Lập / sửa PR (UC-01, UC-02) */
 export function PRForm() {
   const { code } = useParams();
-  const [params] = useSearchParams();
+  const q = useApi(code ? `/prs/${code}` : null);
+  if (code && !q.data) return <Loading q={q} />;
+  return <PRFormInner existing={q.data} />;
+}
+
+function PRFormInner({ existing }) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const nav = useNavigate();
   const [form] = Form.useForm();
-  const existing = code ? getPR(code) : null;
-  const demoErr = params.get("demo") === "error";
+  const [busy, setBusy] = useState(false);
 
   const initial = existing
-    ? { department: existing.department, neededDate: existing.neededDate ? dayjs(existing.neededDate, D) : null, reason: existing.reason, lines: existing.lines }
-    : { department: user.department, neededDate: demoErr ? dayjs().subtract(2, "day") : dayjs().add(14, "day"), reason: "Chuẩn bị mẫu cho bộ sưu tập Xuân 2027",
-        lines: [{ item: "VAI-001", qty: 200, note: "Khổ 1m6" }, { item: "PHU-014", qty: 1000, note: "" }, { item: undefined, qty: null, note: "" }] };
+    ? { neededDate: existing.neededDate ? dayjs(existing.neededDate, D) : null, reason: existing.reason, lines: existing.lines }
+    : { neededDate: null, reason: "", lines: [{ item: undefined, qty: null, note: "" }] };
 
-  useEffect(() => { if (demoErr) form.validateFields(["neededDate"]).catch(() => {}); }, []); // eslint-disable-line
-
-  const save = async (send) => {
+  const save = async (submit) => {
     try {
-      if (send) await form.validateFields();
-      else await form.validateFields(["department", "reason"]);
-      message.success(send ? "Đã gửi PR-2026-0104 cho bộ phận Mua hàng" : "Đã lưu nháp PR-2026-0104");
-      nav("/pr");
-    } catch { message.error("Vui lòng kiểm tra lại các ô được tô đỏ"); }
+      if (submit) await form.validateFields();
+      else await form.validateFields([["lines"]]);
+    } catch { message.error("Vui lòng kiểm tra lại các ô được tô đỏ"); return; }
+    const v = form.getFieldsValue();
+    const body = { submit, neededDate: isoDate(v.neededDate), reason: v.reason, lines: (v.lines || []).filter((l) => l?.item).map((l) => ({ item: l.item, qty: l.qty, note: l.note })) };
+    setBusy(true);
+    try {
+      const r = existing ? await api("PUT", `/prs/${existing.code}`, body) : await api("POST", "/prs", body);
+      message.success(submit ? `Đã gửi ${r.code} cho bộ phận Mua hàng` : `Đã lưu nháp ${r.code}`);
+      nav(`/pr/${r.code}`);
+    } catch (e) { message.error(e.message); } finally { setBusy(false); }
   };
 
   const dateRule = { validator: (_, v) => (!v || !v.isBefore(dayjs(), "day") ? Promise.resolve()
@@ -96,26 +107,25 @@ export function PRForm() {
         <div className="page-stack">
           <Card title="Thông tin chung">
             <Row gutter={16}>
-              <Col span={6}><Form.Item label="Mã PR"><Input disabled value={existing?.code ?? "PR-2026-0104 (tự động)"} /></Form.Item></Col>
+              <Col span={6}><Form.Item label="Mã PR"><Input disabled value={existing?.code ?? "Tự động tạo khi lưu"} /></Form.Item></Col>
               <Col span={6}><Form.Item label="Ngày lập"><Input disabled value={existing?.createdAt ?? dayjs().format(D)} /></Form.Item></Col>
-              <Col span={6}><Form.Item label="Bộ phận yêu cầu" name="department" rules={[{ required: true, message: "Chọn bộ phận yêu cầu" }]}>
-                <Select options={DEPARTMENTS.map((d) => ({ value: d, label: d }))} /></Form.Item></Col>
+              <Col span={6}><Form.Item label="Bộ phận yêu cầu" required><Input disabled value={existing?.department ?? user.department} /></Form.Item></Col>
               <Col span={6}><Form.Item label="Ngày cần hàng" name="neededDate" rules={[{ required: true, message: "Chọn ngày cần hàng" }, dateRule]}>
-                <DatePicker format={D} style={{ width: "100%" }} /></Form.Item></Col>
+                <DatePicker format={D} style={{ width: "100%" }} disabledDate={(d) => d && d.isBefore(dayjs(), "day")} /></Form.Item></Col>
               <Col span={24}><Form.Item label="Lý do mua hàng" name="reason" rules={[{ required: true, message: "Nhập lý do mua hàng" }]} style={{ marginBottom: 0 }}>
                 <Input.TextArea autoSize={{ minRows: 2 }} maxLength={500} showCount /></Form.Item></Col>
             </Row>
           </Card>
           <Card title="Dòng hàng">
-            <Form.List name="lines" rules={[{ validator: (_, v) => (v && v.length ? Promise.resolve() : Promise.reject(new Error("PR cần ít nhất một dòng hàng"))) }]}>
-              {(fields, { add, remove }) => (
+            <Form.List name="lines" rules={[{ validator: (_, v) => (v && v.some((l) => l?.item) ? Promise.resolve() : Promise.reject(new Error("PR cần ít nhất một dòng hàng"))) }]}>
+              {(fields, { add, remove }, { errors }) => (
                 <>
                   <Table size="middle" pagination={false} dataSource={fields} rowKey="key"
                     columns={[
                       { title: "STT", width: 60, render: (_, __, i) => i + 1 },
                       { title: <><span style={{ color: "#ff4d4f" }}>* </span>Mặt hàng</>, render: (_, f) => (
                         <Form.Item name={[f.name, "item"]} rules={[{ required: true, message: "Chọn mặt hàng" }]} style={{ margin: 0 }}>
-                          <Select showSearch placeholder="Chọn mặt hàng" options={itemOptions} optionFilterProp="label" /></Form.Item>) },
+                          <Select showSearch placeholder="Chọn mặt hàng" options={itemOptions()} optionFilterProp="label" /></Form.Item>) },
                       { title: "Đơn vị tính", width: 120, render: (_, f) => <Form.Item noStyle shouldUpdate>{() => dash(item(form.getFieldValue(["lines", f.name, "item"]))?.unit)}</Form.Item> },
                       { title: <><span style={{ color: "#ff4d4f" }}>* </span>Số lượng</>, width: 170, render: (_, f) => (
                         <Form.Item name={[f.name, "qty"]} rules={[{ required: true, message: "Nhập số lượng" }, { type: "number", min: 0.01, message: "Số lượng phải lớn hơn 0" }]} style={{ margin: 0 }}>
@@ -123,6 +133,7 @@ export function PRForm() {
                       { title: "Ghi chú", render: (_, f) => <Form.Item name={[f.name, "note"]} style={{ margin: 0 }}><Input /></Form.Item> },
                       { title: "", width: 56, render: (_, f) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} /> },
                     ]} />
+                  <Form.ErrorList errors={errors} />
                   <Button style={{ marginTop: 12 }} icon={<PlusOutlined />} onClick={() => add({ qty: null })}>Thêm dòng</Button>
                 </>
               )}
@@ -130,8 +141,8 @@ export function PRForm() {
           </Card>
           <div className="actions-bar">
             <Button onClick={() => nav(-1)}>Hủy bỏ</Button>
-            <Button icon={<SaveOutlined />} onClick={() => save(false)}>Lưu nháp</Button>
-            <Button type="primary" icon={<SendOutlined />} onClick={() => save(true)}>Gửi PR</Button>
+            <Button icon={<SaveOutlined />} loading={busy} onClick={() => save(false)}>Lưu nháp</Button>
+            <Button type="primary" icon={<SendOutlined />} loading={busy} onClick={() => save(true)}>Gửi PR</Button>
           </div>
         </div>
       </Form>
@@ -144,18 +155,22 @@ export function PRDetail() {
   const { code } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
-  const p = getPR(code) || PRS[1];
+  const { message, modal } = App.useApp();
+  const q = useApi(`/prs/${code}`);
+  if (!q.data) return <Loading q={q} />;
+  const p = q.data;
   const own = user.role === ROLES.BPYC && p.status === "Nháp";
-  const history = PR_HISTORY[p.code] || [{ at: `${p.createdAt} 09:00`, by: p.creator, from: null, to: "Nháp", note: "Tạo mới" }];
+  const submit = () => modal.confirm({ title: `Gửi ${p.code}?`, content: "Sau khi gửi, PR sẽ chuyển cho bộ phận Mua hàng và không chỉnh sửa được nữa.", okText: "Gửi PR", cancelText: "Quay lại",
+    onOk: async () => { try { await api("POST", `/prs/${p.code}/submit`); message.success("Đã gửi PR"); q.reload(); } catch (e) { message.error(e.message); } } });
   return (
     <div className="page-stack">
       <PageHead title={p.code} status={p.status} crumbs={[{ t: "Yêu cầu mua hàng", to: "/pr" }, p.code]}
-        extra={own && <><Button onClick={() => nav(`/pr/${p.code}/edit`)}>Chỉnh sửa</Button><Button type="primary" icon={<SendOutlined />}>Gửi PR</Button></>} />
+        extra={own && <><Button onClick={() => nav(`/pr/${p.code}/edit`)}>Chỉnh sửa</Button><Button type="primary" icon={<SendOutlined />} onClick={submit}>Gửi PR</Button></>} />
       <Card title="Thông tin chung">
-        <Info column={6} items={[["Bộ phận", p.department], ["Người lập", p.creator], ["Ngày lập", p.createdAt], ["Ngày cần hàng", dash(p.neededDate)], ["Lý do", p.reason, 2]]} />
+        <Info column={6} items={[["Bộ phận", p.department], ["Người lập", p.creator], ["Ngày lập", p.createdAt], ["Ngày cần hàng", dash(p.neededDate)], ["Lý do", dash(p.reason), 2]]} />
       </Card>
       <Card title="Dòng hàng" styles={{ body: { paddingTop: 0 } }}>
-        <Table size="middle" pagination={false} rowKey="item" dataSource={p.lines}
+        <Table size="middle" pagination={false} rowKey="id" dataSource={p.lines}
           columns={[
             { title: "STT", width: 60, render: (_, __, i) => i + 1 },
             { title: "Mặt hàng", dataIndex: "item", render: itemLabel },
@@ -166,10 +181,9 @@ export function PRDetail() {
       </Card>
       <Card styles={{ body: { paddingTop: 4 } }}>
         <Tabs items={[
-          { key: "h", label: "Lịch sử trạng thái", children: <HistoryTable rows={history} /> },
-          { key: "r", label: "Chứng từ liên quan", children: (
-            <Table size="small" pagination={false} rowKey="code"
-              dataSource={p.code === "PR-2026-0102" ? [{ code: "RFQ-2026-0040", type: "Yêu cầu báo giá", status: "Đã gửi", to: "/rfq/RFQ-2026-0040" }, { code: "DX-2026-0012", type: "Đề xuất mua hàng", status: "Cần điều chỉnh", to: "/proposals/DX-2026-0012" }] : []}
+          { key: "h", label: "Lịch sử trạng thái", children: <HistoryTable rows={p.history} /> },
+          { key: "r", label: `Chứng từ liên quan (${p.related.length})`, children: (
+            <Table size="small" pagination={false} rowKey="code" dataSource={p.related} locale={{ emptyText: "Chưa có chứng từ liên quan" }}
               columns={[{ title: "Mã chứng từ", dataIndex: "code", render: (v, r) => (user.role === ROLES.MUA ? <Link to={r.to}>{v}</Link> : v) }, { title: "Loại", dataIndex: "type" }, { title: "Trạng thái", dataIndex: "status", render: (s) => <StatusTag s={s} /> }]} />) },
         ]} />
       </Card>
@@ -181,8 +195,9 @@ export function PRDetail() {
 export function Consolidate() {
   const { message, modal } = App.useApp();
   const nav = useNavigate();
-  const sent = PRS.filter((p) => p.status === "Đã gửi");
-  const [sel, setSel] = useState(["PR-2026-0102", "PR-2026-0099"]);
+  const q = useApi("/prs/consolidation");
+  const sent = q.data || [];
+  const [sel, setSel] = useState([]);
   const summary = useMemo(() => {
     const m = {};
     sent.filter((p) => sel.includes(p.code)).forEach((p) => p.lines.forEach((l) => {
@@ -191,7 +206,7 @@ export function Consolidate() {
       m[l.item].src.push(`${p.code} (${fmt(l.qty)})`);
     }));
     return Object.values(m);
-  }, [sel]); // eslint-disable-line
+  }, [sel, sent]);
 
   const confirm = () => {
     if (!sel.length) { message.error("Vui lòng chọn ít nhất một PR để tổng hợp"); return; }
@@ -199,7 +214,10 @@ export function Consolidate() {
       title: `Xác nhận tổng hợp ${sel.length} PR?`,
       content: "Sau khi tổng hợp, các PR này sẽ không chỉnh sửa được nữa.",
       okText: "Xác nhận", cancelText: "Quay lại",
-      onOk: () => { message.success(`Đã tổng hợp ${sel.length} PR`); nav("/rfq/new"); },
+      onOk: async () => {
+        try { await api("POST", "/prs/consolidate", { codes: sel }); message.success(`Đã tổng hợp ${sel.length} PR`); nav("/rfq/new"); }
+        catch (e) { message.error(e.message); q.reload(); }
+      },
     });
   };
 
@@ -209,7 +227,7 @@ export function Consolidate() {
         extra={<Button type="primary" onClick={confirm}>Xác nhận tổng hợp ({sel.length} PR)</Button>} />
       <Card><Steps size="small" current={sel.length ? 1 : 0} items={[{ title: "Chọn các PR cần tổng hợp" }, { title: "Xem tổng số lượng theo mặt hàng" }, { title: "Xác nhận và lập RFQ" }]} /></Card>
       <Card title="Bước 1 · Chọn các PR cần tổng hợp" styles={{ body: { paddingTop: 0 } }}>
-        <Table size="middle" rowKey="code" pagination={false} dataSource={sent}
+        <Table size="middle" rowKey="code" pagination={false} dataSource={sent} loading={q.loading} locale={{ emptyText: "Không có PR nào đang chờ tổng hợp" }}
           rowSelection={{ selectedRowKeys: sel, onChange: setSel }}
           columns={[
             { title: "Mã PR", dataIndex: "code", render: (v) => <Link to={`/pr/${v}`}>{v}</Link> },
@@ -221,7 +239,7 @@ export function Consolidate() {
           ]} />
       </Card>
       <Card title="Bước 2 · Kết quả tổng hợp theo mặt hàng" styles={{ body: { paddingTop: 0 } }}>
-        <Table size="middle" rowKey="item" pagination={false} dataSource={summary}
+        <Table size="middle" rowKey="item" pagination={false} dataSource={summary} locale={{ emptyText: "Chọn PR ở bước 1 để xem tổng số lượng" }}
           columns={[
             { title: "Mặt hàng", dataIndex: "item", render: itemLabel },
             { title: "Đơn vị tính", dataIndex: "item", render: (c) => item(c).unit },

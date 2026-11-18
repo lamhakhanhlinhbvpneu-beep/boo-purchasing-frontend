@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Result, Button } from "antd";
+import { Result, Button, Spin } from "antd";
 import { useAuth } from "./auth";
-import { ROLES } from "./data/mock";
+import { ROLES } from "./data/constants";
 import AppLayout from "./components/AppLayout";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -18,8 +18,9 @@ import { PrintRFQ, PrintPO } from "./pages/Print";
 const { BPYC, MUA, QL, KHO } = ROLES;
 
 function Guard({ roles, children }) {
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
   const loc = useLocation();
+  if (!ready) return <div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }}><Spin size="large" /></div>;
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (roles && !roles.includes(user.role)) return <Forbidden />;
   return children;

@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, Form, Select, DatePicker, Button, Table, Row, Col, Tag, Menu, Statistic, Alert, Typography, App } from "antd";
 import { BarChartOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import dayjs from "dayjs";
-import { POS, supplier, poTotal } from "../data/mock";
+import { api } from "../api";
+import { useAuth } from "../auth";
+import { ROLES } from "../data/constants";
+import { supplier, supplierOptions } from "../data/lookups";
 import { PageHead, StatusTag, fmt } from "../components/ui";
-import { supplierOptions } from "./Supplier";
 
 const D = "DD/MM/YYYY";
 const TYPES = [
@@ -16,19 +18,26 @@ const TYPES = [
   ["sum", "Thống kê tổng hợp mua hàng", ""],
 ];
 
-// Số liệu mẫu 01/10 – 16/11/2026, khớp ví dụ trong wireframe MH-24.
-const ROWS = [
-  { sup: "NCC-0001", created: 1, sent: 1, partial: 0, done: 3, cancelled: 0, value: 96900000, pos: ["PO-2026-0024", "PO-2026-0021", "PO-2026-0019", "PO-2026-0017", "PO-2026-0015"] },
-  { sup: "NCC-0002", created: 0, sent: 0, partial: 1, done: 4, cancelled: 1, value: 88250000, pos: ["PO-2026-0030", "PO-2026-0025", "PO-2026-0022", "PO-2026-0018", "PO-2026-0014"] },
-  { sup: "NCC-0003", created: 1, sent: 1, partial: 0, done: 1, cancelled: 0, value: 14700000, pos: ["PO-2026-0031", "PO-2026-0028", "PO-2026-0016"] },
-];
-
 /* MH-24 · Báo cáo và thống kê (UC-25) */
 export default function Reports() {
   const { message } = App.useApp();
+  const { user } = useAuth();
+  const canOpen = user.role === ROLES.MUA;
   const [type, setType] = useState("po");
+  const [ROWS, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const run = async ({ range, sup, st }) => {
+    if (range[1].diff(range[0], "month", true) > 12) { message.error("Vui lòng chọn khoảng thời gian không quá 12 tháng"); return; }
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD"), ...(sup ? { supplier: sup } : {}), ...(st ? { status: st } : {}) });
+      setRows(await api("GET", `/reports/po?${qs}`));
+    } catch (e) { message.error(e.message); } finally { setLoading(false); }
+  };
+  const initRange = [dayjs().subtract(2, "month").startOf("month"), dayjs()];
+  useEffect(() => { run({ range: initRange }); }, []); // eslint-disable-line
   const total = ROWS.reduce((s, r) => s + r.value, 0);
-  const max = Math.max(...ROWS.map((r) => r.value));
+  const max = Math.max(1, ...ROWS.map((r) => r.value));
   const sum = (k) => ROWS.reduce((s, r) => s + r[k], 0);
   const level = TYPES.find((t) => t[0] === type)[2];
 
@@ -46,14 +55,13 @@ export default function Reports() {
         <Col flex="auto">
           <div className="page-stack">
             <Card title={`${TYPES.find((t) => t[0] === type)[1]} – tiêu chí`}>
-              <Form layout="vertical" requiredMark initialValues={{ range: [dayjs("01/10/2026", D), dayjs("16/11/2026", D)] }}
-                onFinish={({ range }) => (range[1].diff(range[0], "month", true) > 12 ? message.error("Vui lòng chọn khoảng thời gian không quá 12 tháng") : message.success("Đã tạo báo cáo"))}>
+              <Form layout="vertical" requiredMark initialValues={{ range: initRange }} onFinish={run}>
                 <Row gutter={16} align="bottom">
                   <Col span={9}><Form.Item label="Khoảng thời gian" name="range" rules={[{ required: true, message: "Vui lòng chọn khoảng thời gian" }]}>
                     <DatePicker.RangePicker format={D} style={{ width: "100%" }} placeholder={["Từ ngày", "Đến ngày"]} /></Form.Item></Col>
                   <Col span={6}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
                   <Col span={5}><Form.Item label="Trạng thái PO" name="st"><Select allowClear placeholder="Tất cả" options={["Đã tạo", "Đã gửi NCC", "Nhận một phần", "Hoàn tất", "Đã hủy"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
-                  <Col flex="none"><Form.Item><Button type="primary" htmlType="submit" icon={<BarChartOutlined />}>Xem báo cáo</Button></Form.Item></Col>
+                  <Col flex="none"><Form.Item><Button type="primary" htmlType="submit" loading={loading} icon={<BarChartOutlined />}>Xem báo cáo</Button></Form.Item></Col>
                 </Row>
               </Form>
             </Card>
@@ -67,10 +75,10 @@ export default function Reports() {
                 <Col span={6}><Card><Statistic title="Tổng giá trị (đồng)" value={total} formatter={(v) => fmt(v)} /></Card></Col>
               </Row>
               <Card title="Số PO theo nhà cung cấp và trạng thái" styles={{ body: { padding: 0 } }}>
-                <Table size="middle" pagination={false} rowKey="sup" dataSource={ROWS}
+                <Table size="middle" pagination={false} rowKey="sup" dataSource={ROWS} loading={loading} locale={{ emptyText: "Không có đơn mua hàng trong khoảng thời gian này" }}
                   expandable={{ expandedRowRender: (r) => (
                     <div style={{ padding: "4px 0" }}><Typography.Text type="secondary">Các PO trong số liệu này: </Typography.Text>
-                      {r.pos.map((c) => (POS.find((p) => p.code === c) ? <Link key={c} to={`/po/${c}`} style={{ marginRight: 12 }}>{c}</Link> : <span key={c} style={{ marginRight: 12 }}>{c}</span>))}</div>) }}
+                      {r.pos.map((c) => (canOpen ? <Link key={c} to={`/po/${c}`} style={{ marginRight: 12 }}>{c}</Link> : <span key={c} style={{ marginRight: 12 }}>{c}</span>))}</div>) }}
                   summary={() => (<Table.Summary.Row>
                     <Table.Summary.Cell index={0} /><Table.Summary.Cell index={1}>Tổng cộng</Table.Summary.Cell>
                     {["created", "sent", "partial", "done", "cancelled"].map((k, i) => <Table.Summary.Cell key={k} index={i + 2} align="right">{sum(k)}</Table.Summary.Cell>)}
@@ -88,7 +96,7 @@ export default function Reports() {
                       </div>) },
                   ]} />
               </Card>
-              <Typography.Text className="hint">Bấm dấu + ở đầu dòng để xem các đơn mua hàng của nhà cung cấp đó.</Typography.Text>
+              <Typography.Text className="hint">Bấm dấu + ở đầu dòng để xem các đơn mua hàng của nhà cung cấp đó. Tổng giá trị không tính đơn đã hủy.</Typography.Text>
             </>)}
           </div>
         </Col>

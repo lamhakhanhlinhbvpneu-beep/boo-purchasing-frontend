@@ -1,34 +1,33 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { USERS } from "./data/mock";
+import { App as AntApp } from "antd";
+import { api, setToken, hasToken, onSessionExpired } from "./api";
+import { loadLookups } from "./data/lookups";
 
 const AuthCtx = createContext(null);
-const KEY = "boo-user";
-
-function readStored() {
-  try { return sessionStorage.getItem(KEY); } catch { return null; }
-}
-function writeStored(v) {
-  try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch { /* bỏ qua */ }
-}
 
 export function AuthProvider({ children }) {
-  const [params] = useSearchParams();
-  // ?as=<tên đăng nhập> chỉ dùng khi chụp ảnh giao diện cho báo cáo.
-  const asUser = params.get("as");
-  const [username, setUsername] = useState(() => asUser || readStored());
-  useEffect(() => { if (asUser && asUser !== username) setUsername(asUser); }, [asUser]); // eslint-disable-line
-  useEffect(() => writeStored(username), [username]);
+  const { message } = AntApp.useApp();
+  const [user, setUser] = useState(null);
+  const [ready, setReady] = useState(!hasToken());
 
-  const user = USERS.find((u) => u.username === username) || null;
-  const login = (name, password) => {
-    const u = USERS.find((x) => x.username === name.trim());
-    if (!u || password !== "123456") return false;
-    setUsername(u.username);
-    return true;
+  useEffect(() => {
+    onSessionExpired((msg) => { setUser(null); message.warning(msg || "Phiên làm việc đã hết hạn, vui lòng đăng nhập lại"); });
+    if (!hasToken()) return;
+    // Mở lại trang khi còn phiên: lấy thông tin người dùng và danh mục
+    api("GET", "/auth/me")
+      .then(async (r) => { await loadLookups(); setUser(r.user); })
+      .catch(() => setToken(null))
+      .finally(() => setReady(true));
+  }, []); // eslint-disable-line
+
+  const login = async (username, password) => {
+    const r = await api("POST", "/auth/login", { username, password });
+    setToken(r.token);
+    await loadLookups();
+    setUser(r.user);
   };
-  const logout = () => setUsername(null);
-  return <AuthCtx.Provider value={{ user, login, logout }}>{children}</AuthCtx.Provider>;
+  const logout = () => { setToken(null); setUser(null); };
+  return <AuthCtx.Provider value={{ user, ready, login, logout }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);

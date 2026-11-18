@@ -1,7 +1,7 @@
 import { Card, Col, Row, Form, Input, Alert, List, Avatar, Typography } from "antd";
 import { CheckCircleFilled } from "@ant-design/icons";
 import { useAuth } from "../auth";
-import { ROLES } from "../data/mock";
+import { ROLES } from "../data/constants";
 import { PageHead } from "../components/ui";
 
 // MH-26 · Thông tin tài khoản – chỉ xem; tài khoản do lõi ERP quản lý (NFR-SEC-02).

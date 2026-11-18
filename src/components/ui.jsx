@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from "react";
-import { Tag, Descriptions, Table } from "antd";
+import { Tag, Descriptions, Table, Spin, Result, Button } from "antd";
 import { statusColor } from "../theme";
 
 export const fmt = (n) => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString("vi-VN"));
@@ -51,3 +51,9 @@ export function HistoryTable({ rows }) {
 }
 
 export const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
+
+// Trạng thái đang tải / lỗi khi đọc dữ liệu từ API
+export function Loading({ q }) {
+  if (q.error) return <Result status="warning" title="Không tải được dữ liệu" subTitle={q.error} extra={<Button onClick={q.reload}>Thử lại</Button>} />;
+  return <div style={{ padding: 80, textAlign: "center" }}><Spin size="large" /></div>;
+}
