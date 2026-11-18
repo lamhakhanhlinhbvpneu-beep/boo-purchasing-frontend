@@ -12,6 +12,9 @@ let token = null;
 try { token = sessionStorage.getItem(KEY); } catch { /* trình duyệt chặn lưu trữ */ }
 let onExpired = () => {};
 
+// Hạn dùng (giây) ghi trong mã phiên, để không bao giờ thay mã mới bằng một mã cũ hơn
+const expOf = (t) => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp || 0; } catch { return 0; } };
+
 export const setToken = (t) => {
   if (!t) cache.clear();
   token = t;
@@ -28,6 +31,7 @@ export async function api(method, path, body) {
   try {
     res = await fetch(API_URL + "/api" + path, {
       method,
+      cache: "no-store",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -36,7 +40,7 @@ export async function api(method, path, body) {
   }
   const current = token === sentWith;
   const fresh = res.headers.get("x-new-token");
-  if (fresh && current && token) setToken(fresh);
+  if (fresh && current && token && expOf(fresh) >= expOf(token)) setToken(fresh);
   let data = null;
   try { data = await res.json(); } catch { /* không có nội dung */ }
   if (res.status === 401 && path !== "/auth/login" && current) { setToken(null); onExpired(data?.error); }
