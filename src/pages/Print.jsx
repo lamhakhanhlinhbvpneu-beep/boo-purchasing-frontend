@@ -27,8 +27,8 @@ export function toWords(n) {
 }
 
 const PRINT_ADDR = {
-  "Kho Tân Bình": "kho Tân Bình, số 123 Đường Số 7, Khu công nghiệp Tân Bình, Thành phố Hồ Chí Minh",
-  "Kho Bình Dương": "kho Bình Dương, Lô B2, Khu công nghiệp VSIP, Thuận An, Bình Dương",
+  "Kho tổng Hà Nội": "Kho tổng Hà Nội, Lô C3, Khu công nghiệp Sài Đồng B, quận Long Biên, Thành phố Hà Nội",
+  "Kho TP. Hồ Chí Minh": "Kho TP. Hồ Chí Minh, đường số 9, Khu công nghiệp Tân Thuận, Quận 7, Thành phố Hồ Chí Minh",
 };
 const Wait = () => <div style={{ padding: 120, textAlign: "center" }}><Spin size="large" /></div>;
 const longDate = (d) => { if (!d) return "…";  const [dd, mm, yy] = d.split("/"); return `ngày ${dd} tháng ${mm} năm ${yy}`; };
@@ -53,7 +53,7 @@ function Header({ no, date }) {
       <div><div className="org">CÔNG TY BOO FASHION</div><div className="rule" /><div className="docno">Số: {no}</div></div>
       <div><div className="nation">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div><div className="motto">Độc lập - Tự do - Hạnh phúc</div><div className="rule wide" /></div>
     </div>
-    <div className="hdr"><div /><div className="place">TP. Hồ Chí Minh, {longDate(date)}</div></div>
+    <div className="hdr"><div /><div className="place">Hà Nội, {longDate(date)}</div></div>
   </>);
 }
 

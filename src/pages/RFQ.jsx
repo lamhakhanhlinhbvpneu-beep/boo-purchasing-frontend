@@ -95,7 +95,7 @@ function RFQFormInner({ existing, pool }) {
               <Col span={5}><Form.Item label="Hạn trả lời báo giá" name="deadline" rules={[{ required: true, message: "Chọn hạn trả lời báo giá" },
                 { validator: (_, v) => (!v || v.isAfter(dayjs(), "day") ? Promise.resolve() : Promise.reject(new Error("Hạn trả lời phải sau ngày hôm nay"))) }]}>
                 <DatePicker format={D} style={{ width: "100%" }} disabledDate={(d) => d && !d.isAfter(dayjs(), "day")} /></Form.Item></Col>
-              <Col span={9}><Form.Item label="Ghi chú" name="note"><Input placeholder="Ví dụ: giao hàng tại kho Tân Bình" /></Form.Item></Col>
+              <Col span={9}><Form.Item label="Ghi chú" name="note"><Input placeholder="Ví dụ: giao hàng tại Kho tổng Hà Nội" /></Form.Item></Col>
             </Row>
           </Card>
           <Card title={<><span style={{ color: "#ff4d4f" }}>* </span>Mặt hàng cần báo giá</>} styles={{ body: { paddingTop: 0 } }}>

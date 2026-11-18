@@ -31,7 +31,7 @@ export default function Login() {
         </div>
         <Form form={form} layout="vertical" requiredMark onFinish={onFinish} style={{ marginTop: 24 }}>
           <Form.Item label="Tên đăng nhập" name="username" rules={[{ required: true, message: "Nhập tên đăng nhập" }]}>
-            <Input prefix={<UserOutlined />} placeholder="vd: nguyenvana" size="large" />
+            <Input prefix={<UserOutlined />} placeholder="Mã nhân sự, vd: annv" size="large" />
           </Form.Item>
           <Form.Item label="Mật khẩu" name="password" rules={[{ required: true, message: "Nhập mật khẩu" }]}>
             <Input.Password prefix={<LockOutlined />} size="large" />

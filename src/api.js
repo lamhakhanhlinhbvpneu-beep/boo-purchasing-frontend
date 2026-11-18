@@ -1,7 +1,12 @@
-// Gọi API backend. Địa chỉ lấy từ biến môi trường VITE_API_URL (xem file .env.example).
+// Gọi API backend.
+// - Khi chạy trên máy (npm run dev): gọi thẳng http://localhost:4000
+// - Khi triển khai: gọi "/api/..." trên chính tên miền của frontend; Vercel chuyển tiếp ngầm
+//   sang backend theo vercel.json, nên người dùng không thấy địa chỉ backend.
+// - Có thể ghi đè bằng biến môi trường VITE_API_URL.
 import { useCallback, useEffect, useState } from "react";
 
-export const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const fallback = import.meta.env.DEV ? "http://localhost:4000" : "";
+export const API_URL = (import.meta.env.VITE_API_URL ?? fallback).replace(/\/$/, "");
 const KEY = "boo-token";
 let token = null;
 try { token = sessionStorage.getItem(KEY); } catch { /* trình duyệt chặn lưu trữ */ }
