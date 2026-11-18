@@ -11,7 +11,7 @@ export function AuthProvider({ children }) {
   const [ready, setReady] = useState(!hasToken());
 
   useEffect(() => {
-    onSessionExpired((msg) => { setUser(null); message.warning(msg || "Phiên làm việc đã hết hạn, vui lòng đăng nhập lại"); });
+    onSessionExpired((msg) => { setUser(null); message.warning(msg || "Không kết nối được phiên đăng nhập, vui lòng đăng nhập lại"); });
     if (!hasToken()) return;
     // Mở lại trang khi còn phiên: lấy thông tin người dùng và danh mục.
     // Phiên cũ đã hết hạn thì chỉ cần về trang đăng nhập, không cần báo lỗi.
@@ -21,7 +21,7 @@ export function AuthProvider({ children }) {
       .catch(() => {})
       .finally(() => {
         setReady(true);
-        onSessionExpired((msg) => { setUser(null); message.warning(msg || "Phiên làm việc đã hết hạn, vui lòng đăng nhập lại"); });
+        onSessionExpired((msg) => { setUser(null); message.warning(msg || "Không kết nối được phiên đăng nhập, vui lòng đăng nhập lại"); });
       });
   }, []); // eslint-disable-line
 
