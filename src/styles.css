@@ -1,0 +1,57 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: #f5f5f5; }
+
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; min-height: 32px; }
+.page-head h1 { font-size: 20px; font-weight: 500; margin: 0; color: #1f1f1f; }
+.page-head .title { display: flex; align-items: center; gap: 12px; }
+.page-stack > * + * { margin-top: 16px; }
+.hint { color: rgba(0, 0, 0, 0.45); font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+.actions-bar { display: flex; justify-content: flex-end; gap: 8px; }
+.sider-brand { height: 56px; display: flex; align-items: center; padding: 0 20px; color: #fff; font-weight: 500; font-size: 15px; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.sider-brand img { height: 22px; display: block; }
+.sider-brand .module { padding-left: 12px; border-left: 1px solid rgba(255,255,255,0.25); color: rgba(255,255,255,0.85); }
+.ant-menu-dark .ant-menu-item-group-title { color: rgba(255, 255, 255, 0.45) !important; font-size: 11px; letter-spacing: .4px; padding-top: 14px !important; }
+.ant-table-summary { background: #fafafa; font-weight: 500; }
+.ant-descriptions-item-label { color: rgba(0, 0, 0, 0.45) !important; }
+.ant-descriptions-item-content { font-weight: 500; }
+
+/* ---- Mẫu in theo thể thức văn bản hành chính (NĐ 30/2020) ---- */
+.print-wrap { background: #e8e8e8; min-height: 100%; padding: 24px 0 48px; }
+.print-toolbar { width: 210mm; margin: 0 auto 16px; display: flex; justify-content: space-between; align-items: center; }
+.a4 { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 20mm 15mm 20mm 30mm; margin: 0 auto; background: #fff;
+  box-shadow: 0 2px 12px rgba(0,0,0,.15); font-family: "Times New Roman", Tinos, "Liberation Serif", serif; font-size: 14pt; line-height: 1.3; color: #000; }
+.a4 p { margin: 0 0 6pt; text-align: justify; }
+.a4 .indent { text-indent: 1cm; }
+.a4 .hdr { display: grid; grid-template-columns: 40% 60%; text-align: center; }
+.a4 .org { font-size: 13pt; font-weight: 700; }
+.a4 .nation { font-size: 12pt; font-weight: 700; }
+.a4 .motto { font-size: 13pt; font-weight: 700; }
+.a4 .rule { width: 34%; margin: 2pt auto 4pt; border-top: 1px solid #000; }
+.a4 .rule.wide { width: 62%; }
+.a4 .docno { font-size: 13pt; margin-top: 4pt; }
+.a4 .place { font-size: 14pt; font-style: italic; text-align: center; margin-top: 6pt; }
+.a4 .doctitle { text-align: center; font-weight: 700; font-size: 14pt; margin-top: 18pt; }
+.a4 .docsub { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 12pt; }
+.a4 table { width: 100%; border-collapse: collapse; font-size: 13pt; margin: 6pt 0 8pt; }
+.a4 th, .a4 td { border: 1px solid #000; padding: 3pt 5pt; vertical-align: middle; }
+.a4 th { font-weight: 700; text-align: center; }
+.a4 td.c { text-align: center; } .a4 td.r { text-align: right; }
+.a4 .sign { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 14pt; }
+.a4 .sign .role { font-weight: 700; font-size: 14pt; }
+.a4 .sign .note { font-style: italic; font-size: 13pt; }
+.a4 .sign .name { font-weight: 700; margin-top: 64pt; }
+.a4 .recv { text-align: left; font-size: 12pt; }
+.a4 .recv b { font-style: italic; }
+.a4 .recv div { font-size: 11pt; }
+@media print {
+  @page { size: A4; margin: 0; }
+  .print-wrap { background: none; padding: 0; }
+  .print-toolbar { display: none; }
+  .a4 { box-shadow: none; margin: 0; }
+}
+.ant-table-cell { white-space: nowrap; }
+.ant-table-cell.wrap { white-space: normal; }
+.ant-table-cell .ant-space { flex-wrap: nowrap; }
+.ant-menu-dark .ant-menu-item-selected .anticon { color: #141414; }
+.ant-menu-dark .ant-menu-item-selected { font-weight: 500; }
