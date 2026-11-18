@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Result, Button, Spin } from "antd";
 import { useAuth } from "./auth";
 import { ROLES } from "./data/constants";
@@ -26,11 +26,17 @@ function Guard({ roles, children }) {
   return children;
 }
 
+// Về trang chủ ngay trong ứng dụng, không tải lại trang
+function HomeButton() {
+  const nav = useNavigate();
+  return <Button type="primary" onClick={() => nav("/", { replace: true })}>Về trang chủ</Button>;
+}
+
 export function Forbidden() {
   return (
     <Result status="403" title="Không có quyền truy cập"
       subTitle="Tài khoản của bạn chưa được cấp quyền dùng chức năng này. Vui lòng liên hệ quản trị hệ thống nếu cần."
-      extra={<Button type="primary" href="/">Về trang chủ</Button>} />
+      extra={<HomeButton />} />
   );
 }
 
@@ -74,7 +80,7 @@ export default function App() {
         {r("/gr/:code", [KHO], <GRInspect readOnly />)}
         {r("/returns", [KHO], <Returns />)}
         {r("/reports", [MUA, QL], <Reports />)}
-        <Route path="*" element={<Result status="404" title="Không tìm thấy trang" extra={<Button type="primary" href="/">Về trang chủ</Button>} />} />
+        <Route path="*" element={<Result status="404" title="Không tìm thấy trang" extra={<HomeButton />} />} />
       </Route>
     </Routes>
   );

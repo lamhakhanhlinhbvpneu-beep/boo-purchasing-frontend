@@ -13,6 +13,7 @@ try { token = sessionStorage.getItem(KEY); } catch { /* trình duyệt chặn l�
 let onExpired = () => {};
 
 export const setToken = (t) => {
+  if (!t) cache.clear();
   token = t;
   try { t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY); } catch { /* bỏ qua */ }
 };
@@ -20,6 +21,9 @@ export const hasToken = () => !!token;
 export const onSessionExpired = (fn) => { onExpired = fn; };
 
 export async function api(method, path, body) {
+  // Ghi nhớ mã phiên dùng cho yêu cầu này: nếu trong lúc chờ người dùng đã đăng nhập lại hoặc đăng xuất,
+  // phản hồi của yêu cầu cũ không được ghi đè hay xóa phiên mới.
+  const sentWith = token;
   let res;
   try {
     res = await fetch(API_URL + "/api" + path, {
@@ -30,25 +34,34 @@ export async function api(method, path, body) {
   } catch {
     throw new Error("Không kết nối được máy chủ, vui lòng kiểm tra mạng và thử lại");
   }
+  const current = token === sentWith;
   const fresh = res.headers.get("x-new-token");
-  if (fresh) setToken(fresh);
+  if (fresh && current && token) setToken(fresh);
   let data = null;
   try { data = await res.json(); } catch { /* không có nội dung */ }
-  if (res.status === 401 && path !== "/auth/login") { setToken(null); onExpired(data?.error); }
+  if (res.status === 401 && path !== "/auth/login" && current) { setToken(null); onExpired(data?.error); }
   if (!res.ok) throw new Error(data?.error || "Hệ thống đang gặp sự cố, vui lòng thử lại sau");
   return data;
 }
 
+// Bộ nhớ tạm cho các trang danh sách: quay lại trang đã xem thì hiện ngay dữ liệu lần trước,
+// đồng thời tải bản mới ở nền rồi thay vào. Trang chi tiết và biểu mẫu luôn tải mới.
+const CACHEABLE = /^\/(dashboard|prs|rfqs|quotations|proposals|pos|grs|rejected-items|suppliers)$/;
+const cache = new Map();
+export const clearCache = () => cache.clear();
+
 // Hook đọc dữ liệu: { data, loading, error, reload }
 export function useApi(path) {
-  const [state, setState] = useState({ data: null, loading: !!path, error: null });
+  const cached = path && CACHEABLE.test(path) ? cache.get(path) : undefined;
+  const [state, setState] = useState({ data: cached ?? null, loading: !!path && cached === undefined, error: null });
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!path) return undefined;
     let alive = true;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    const hit = CACHEABLE.test(path) ? cache.get(path) : undefined;
+    setState((s) => (hit !== undefined ? { data: hit, loading: false, error: null } : { ...s, loading: true, error: null }));
     api("GET", path)
-      .then((data) => alive && setState({ data, loading: false, error: null }))
+      .then((data) => { if (CACHEABLE.test(path)) cache.set(path, data); if (alive) setState({ data, loading: false, error: null }); })
       .catch((e) => alive && setState({ data: null, loading: false, error: e.message }));
     return () => { alive = false; };
   }, [path, n]);
