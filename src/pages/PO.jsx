@@ -137,14 +137,21 @@ export function PODetail() {
   const { message, modal } = App.useApp();
   const q = useApi(`/pos/${code}`);
   const [send, setSend] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cform] = Form.useForm();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   if (!q.data) return <Loading q={q} />;
   const p = q.data;
   const isKho = user.role === ROLES.KHO;
-  const cancelPO = () => modal.confirm({ title: `Hủy ${p.code}?`, content: "Đơn mua hàng đã hủy sẽ không thể khôi phục. Đề xuất gốc cũng được hủy để các mặt hàng có thể đưa vào đề xuất mới.",
-    okText: "Hủy PO", okButtonProps: { danger: true }, cancelText: "Quay lại",
-    onOk: async () => { try { await api("POST", `/pos/${p.code}/cancel`); message.success("Đã hủy đơn mua hàng"); q.reload(); } catch (e) { message.error(e.message); } } });
+  // UC-20: hủy PO chưa có phiếu nhận hàng, bắt buộc nhập lý do
+  const canCancel = !isKho && (p.status === "Đã tạo" || (p.status === "Đã gửi NCC" && !p.grs.length));
+  const doCancel = async () => {
+    let v; try { v = await cform.validateFields(); } catch { return; }
+    setBusy(true);
+    try { await api("POST", `/pos/${p.code}/cancel`, { reason: v.reason }); setCancelOpen(false); message.success("Đã hủy đơn mua hàng"); q.reload(); }
+    catch (e) { message.error(e.message); } finally { setBusy(false); }
+  };
   const doSend = async () => {
     let v; try { v = await form.validateFields(); } catch { return; }
     setBusy(true);
@@ -157,11 +164,12 @@ export function PODetail() {
       <PageHead title={p.code} status={p.status} crumbs={[{ t: isKho ? "PO cần nhận" : "Đơn mua hàng", to: "/po" }, p.code]}
         extra={isKho ? (["Đã gửi NCC", "Nhận một phần"].includes(p.status) && <Button type="primary" icon={<InboxOutlined />} onClick={() => nav(`/gr/new?po=${p.code}`)}>Ghi nhận nhận hàng</Button>)
           : p.status === "Đã tạo" ? <>
-            <Button danger icon={<StopOutlined />} onClick={cancelPO}>Hủy PO</Button>
+            <Button danger icon={<StopOutlined />} onClick={() => setCancelOpen(true)}>Hủy PO</Button>
             <Button icon={<EditOutlined />} onClick={() => nav(`/po/${p.code}/edit`)}>Chỉnh sửa</Button>
             <Button icon={<PrinterOutlined />} onClick={() => nav(`/po/${p.code}/print`)}>Xem / In PO</Button>
             <Button type="primary" icon={<SendOutlined />} onClick={() => setSend(true)}>Phát hành PO</Button>
-          </> : p.status !== "Đã hủy" && <Button icon={<PrinterOutlined />} onClick={() => nav(`/po/${p.code}/print`)}>Xem / In PO</Button>} />
+          </> : p.status !== "Đã hủy" && <Space>{canCancel && <Button danger icon={<StopOutlined />} onClick={() => setCancelOpen(true)}>Hủy PO</Button>}
+            <Button icon={<PrinterOutlined />} onClick={() => nav(`/po/${p.code}/print`)}>Xem / In PO</Button></Space>} />
       <Card title="Thông tin PO">
         <Info column={7} items={[["Nhà cung cấp", supplier(p.supplier).name, 2], ["Đề xuất", p.proposal], ["PR nguồn", p.sourcePRs.join(", ")], ["Ngày giao dự kiến", p.expectedDate],
           ["Địa điểm giao", p.location], ["Thanh toán", dash(p.payment)], ["Điều khoản bổ sung", dash(p.additionalTerms), 4], ["Gửi NCC", p.sentAt ? `${p.sentAt}${p.sendMethod ? ` · ${p.sendMethod}` : ""}` : "Chưa gửi"], ["Tổng giá trị (đồng)", fmt(p.total)]]} />
@@ -192,6 +200,16 @@ export function PODetail() {
             </Space>) },
         ]} />
       </Card>
+      <Modal open={cancelOpen} title={`Hủy ${p.code}?`} onCancel={() => setCancelOpen(false)} onOk={doCancel} confirmLoading={busy}
+        okText="Hủy PO" okButtonProps={{ danger: true }} cancelText="Quay lại" destroyOnClose>
+        <Alert type="warning" showIcon style={{ margin: "12px 0 16px" }} message={p.status === "Đã gửi NCC"
+          ? "PO đã gửi cho nhà cung cấp. Hãy thống nhất với nhà cung cấp trước khi hủy."
+          : "Đơn mua hàng đã hủy sẽ không thể khôi phục."} description="Đề xuất gốc cũng được hủy để các mặt hàng có thể đưa vào đề xuất mới." />
+        <Form form={cform} layout="vertical" requiredMark preserve={false}>
+          <Form.Item label="Lý do hủy" name="reason" style={{ marginBottom: 0 }} rules={[{ required: true, whitespace: true, message: "Vui lòng nhập lý do hủy PO" }]}>
+            <Input.TextArea rows={3} maxLength={500} placeholder="Ví dụ: nhà cung cấp báo hết hàng, không giao được" /></Form.Item>
+        </Form>
+      </Modal>
       <Modal open={send} title="Xác nhận đã gửi PO cho nhà cung cấp" onCancel={() => setSend(false)} onOk={doSend} confirmLoading={busy} okText="Xác nhận đã gửi" cancelText="Để sau" destroyOnClose>
         <Alert type="success" showIcon style={{ margin: "12px 0 16px" }} message="Đơn mua hàng đã đủ thông tin và sẵn sàng gửi." />
         <Form form={form} layout="vertical" requiredMark initialValues={{ sentAt: dayjs(), method: "Email" }} preserve={false}>

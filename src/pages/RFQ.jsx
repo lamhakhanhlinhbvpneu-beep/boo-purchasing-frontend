@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import dayjs from "dayjs";
 import { api, useApi, isoDate } from "../api";
 import { item, itemLabel, itemOptions, supplier, supplierOptions } from "../data/lookups";
-import { PageHead, StatusTag, Info, Loading, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, Loading, CancelDialog, fmt, dash } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const inRange = (s, r) => !r || (s && dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
@@ -131,19 +131,20 @@ function RFQFormInner({ existing, pool }) {
 export function RFQDetail() {
   const { code } = useParams();
   const nav = useNavigate();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
   const q = useApi(`/rfqs/${code}`);
+  const [cancelOpen, setCancelOpen] = useState(false);
   if (!q.data) return <Loading q={q} />;
   const r = q.data;
-  const cancel = () => modal.confirm({ title: `Hủy ${r.code}?`, content: "Sau khi hủy, yêu cầu báo giá này sẽ không nhận thêm báo giá. Các mặt hàng trong đó có thể đưa vào yêu cầu báo giá khác.",
-    okText: "Hủy RFQ", okButtonProps: { danger: true }, cancelText: "Quay lại",
-    onOk: async () => { try { await api("POST", `/rfqs/${r.code}/cancel`); message.success("Đã hủy yêu cầu báo giá"); q.reload(); } catch (e) { message.error(e.message); } } });
+  const doCancel = async (reason) => {
+    try { await api("POST", `/rfqs/${r.code}/cancel`, { reason }); setCancelOpen(false); message.success("Đã hủy yêu cầu báo giá"); q.reload(); } catch (e) { message.error(e.message); }
+  };
   const sent = r.status === "Đã gửi";
   return (
     <div className="page-stack">
       <PageHead title={r.code} status={r.status} crumbs={[{ t: "Yêu cầu báo giá", to: "/rfq" }, r.code]}
         extra={<>
-          {sent && <Button danger icon={<CloseCircleOutlined />} onClick={cancel}>Hủy RFQ</Button>}
+          {sent && <Button danger icon={<CloseCircleOutlined />} onClick={() => setCancelOpen(true)}>Hủy RFQ</Button>}
           {r.status !== "Đã hủy" && <Button icon={<PrinterOutlined />} onClick={() => nav(`/rfq/${r.code}/print`)}>Xem / In RFQ</Button>}
           {r.status === "Nháp" && <Button type="primary" onClick={() => nav(`/rfq/${r.code}/edit`)}>Chỉnh sửa</Button>}
           {sent && <Button type="primary" icon={<BarChartOutlined />} onClick={() => nav(`/rfq/${r.code}/compare`)}>So sánh báo giá</Button>}
@@ -170,6 +171,8 @@ export function RFQDetail() {
             { title: "Thao tác", render: (_, s) => (!sent && !s.quote ? "—" : <Link to={`/quotes/new?rfq=${r.code}&supplier=${s.code}`}>{s.quote ? "Xem báo giá" : "Nhập báo giá"}</Link>) },
           ]} />
       </Card>
+      <CancelDialog open={cancelOpen} title={`Hủy ${r.code}?`} okText="Hủy RFQ" onClose={() => setCancelOpen(false)} onConfirm={doCancel}
+        warning="Yêu cầu báo giá đã hủy sẽ không nhận thêm báo giá." note="Các mặt hàng trong yêu cầu này có thể đưa vào yêu cầu báo giá khác." />
     </div>
   );
 }
@@ -355,6 +358,8 @@ function CompareInner({ d }) {
       <PageHead title={`So sánh báo giá – ${d.code}`} crumbs={[{ t: d.code, to: `/rfq/${d.code}` }, "So sánh báo giá"]}
         extra={quotes.length > 0 && d.status === "Đã gửi" && <Button type="primary" loading={busy} onClick={confirm}>Xác nhận lựa chọn</Button>} />
       {!quotes.length ? <Alert type="info" showIcon message="Chưa có báo giá nào cho yêu cầu này. Hãy nhập báo giá của nhà cung cấp trước khi so sánh." /> : <>
+        {quotes.length === 1 && <Alert type="warning" showIcon message="Mới có một báo giá nên chưa đủ cơ sở so sánh."
+          description="Bạn vẫn có thể chọn nhà cung cấp này nếu cần mua gấp, hoặc chờ thêm báo giá từ các nhà cung cấp khác." />}
         <Card size="small">
           <Space><span>Hiển thị NCC:</span>
             <Checkbox.Group value={shown} onChange={setShown} options={quotes.map((x) => ({ value: x.supplier, label: short(x.supplier) }))} /></Space>

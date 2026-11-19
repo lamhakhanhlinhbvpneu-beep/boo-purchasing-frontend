@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { api, useApi } from "../api";
 import { ROLES } from "../data/constants";
 import { item, itemLabel, supplier, supplierOptions } from "../data/lookups";
-import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, CancelDialog, fmt, dash } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const STATUSES = ["Nháp", "Chờ phê duyệt", "Cần điều chỉnh", "Được phê duyệt", "Đã tạo PO", "Đã hủy"];
@@ -134,9 +134,10 @@ function ProposalFormInner({ existing, candidates }) {
       nav(`/proposals/${r.code}`);
     } catch (e) { message.error(e.message); } finally { setBusy(false); }
   };
-  const cancel = () => modal.confirm({ title: `Hủy ${existing.code}?`, content: "Sau khi hủy, các mặt hàng trong đề xuất có thể đưa vào đề xuất khác.",
-    okText: "Hủy đề xuất", okButtonProps: { danger: true }, cancelText: "Quay lại",
-    onOk: async () => { try { await api("POST", `/proposals/${existing.code}/cancel`); message.success("Đã hủy đề xuất"); nav("/proposals"); } catch (e) { message.error(e.message); } } });
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const doCancel = async (reason) => {
+    try { await api("POST", `/proposals/${existing.code}/cancel`, { reason }); message.success("Đã hủy đề xuất"); nav("/proposals"); } catch (e) { message.error(e.message); }
+  };
 
   if (!existing && !lines.length) return <Card><Empty description="Không còn mặt hàng nào của nhà cung cấp này để lập đề xuất." /></Card>;
   return (
@@ -183,12 +184,14 @@ function ProposalFormInner({ existing, candidates }) {
           <Typography.Text className="hint">Đơn giá lấy theo báo giá đã chọn. Số lượng đề xuất không vượt quá số lượng còn cần mua.</Typography.Text>
           <div className="actions-bar">
             <Button onClick={() => nav(-1)}>Hủy bỏ</Button>
-            {existing && <Button danger onClick={cancel}>Hủy đề xuất</Button>}
+            {existing && <Button danger onClick={() => setCancelOpen(true)}>Hủy đề xuất</Button>}
             <Button icon={<SaveOutlined />} loading={busy} onClick={() => save(false)}>Lưu</Button>
             <Button type="primary" icon={<SendOutlined />} loading={busy} onClick={() => save(true)}>{adjust ? "Trình duyệt lại" : "Trình phê duyệt"}</Button>
           </div>
         </div>
       </Form>
+      {existing && <CancelDialog open={cancelOpen} title={`Hủy ${existing.code}?`} okText="Hủy đề xuất" onClose={() => setCancelOpen(false)} onConfirm={doCancel}
+        warning="Đề xuất đã hủy không thể khôi phục." note="Các mặt hàng trong đề xuất sẽ được giải phóng để đưa vào đề xuất khác." />}
     </div>
   );
 }
@@ -201,6 +204,7 @@ export function ProposalDetail() {
   const { message, modal } = App.useApp();
   const q = useApi(`/proposals/${code}`);
   const [reject, setReject] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   if (!q.data) return <Loading q={q} />;
@@ -216,6 +220,10 @@ export function ProposalDetail() {
     try { await api("POST", `/proposals/${p.code}/reject`, v); setReject(false); message.success("Đã trả đề xuất về người lập"); q.reload(); }
     catch (e) { message.error(e.message); } finally { setBusy(false); }
   };
+  const canCancel = !isQL && ["Nháp", "Chờ phê duyệt", "Cần điều chỉnh", "Được phê duyệt"].includes(p.status);
+  const doCancel = async (reason) => {
+    try { await api("POST", `/proposals/${p.code}/cancel`, { reason }); setCancelOpen(false); message.success("Đã hủy đề xuất"); q.reload(); } catch (e) { message.error(e.message); }
+  };
   const submit = () => modal.confirm({ title: `Trình ${p.code} cho Quản lý phê duyệt?`, okText: "Trình phê duyệt", cancelText: "Quay lại",
     onOk: async () => { try { await api("POST", `/proposals/${p.code}/submit`); message.success("Đã trình phê duyệt"); q.reload(); } catch (e) { message.error(e.message); } } });
 
@@ -228,6 +236,7 @@ export function ProposalDetail() {
           {!isQL && p.status === "Được phê duyệt" && <Button type="primary" icon={<ShoppingCartOutlined />} onClick={() => nav(`/po/new?proposal=${p.code}`)}>Tạo PO</Button>}
           {!isQL && p.status === "Cần điều chỉnh" && <Button type="primary" onClick={() => nav(`/proposals/${p.code}/edit`)}>Điều chỉnh</Button>}
           {!isQL && p.po && <Button onClick={() => nav(`/po/${p.po}`)}>Xem {p.po}</Button>}
+          {canCancel && <Button danger onClick={() => setCancelOpen(true)}>Hủy đề xuất</Button>}
         </>} />
       {isQL && p.status === "Chờ phê duyệt" && p.creatorId === user.id && <Alert type="info" showIcon message="Đề xuất do bạn lập nên cần một quản lý khác phê duyệt." />}
       {p.status === "Cần điều chỉnh" && p.rejectReason && <Alert type="warning" showIcon message={<>Lý do không phê duyệt: <b>“{p.rejectReason}”</b></>} description={`${p.rejectBy} · ${p.rejectAt}`} />}
@@ -257,6 +266,9 @@ export function ProposalDetail() {
             </Space>) },
         ]} />
       </Card>
+      <CancelDialog open={cancelOpen} title={`Hủy ${p.code}?`} okText="Hủy đề xuất" onClose={() => setCancelOpen(false)} onConfirm={doCancel}
+        warning={p.status === "Chờ phê duyệt" ? "Đề xuất đang chờ Quản lý phê duyệt; hủy sẽ rút đề xuất lại." : "Đề xuất đã hủy không thể khôi phục."}
+        note="Các mặt hàng trong đề xuất sẽ được giải phóng để đưa vào đề xuất khác." />
       <Modal open={reject} title={`Không phê duyệt đề xuất ${p.code}`} onCancel={() => setReject(false)} onOk={doReject} confirmLoading={busy}
         okText="Xác nhận không phê duyệt" okButtonProps={{ danger: true }} cancelText="Quay lại" destroyOnClose>
         <Form form={form} layout="vertical" requiredMark style={{ marginTop: 12 }} preserve={false}>

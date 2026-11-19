@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect } from "react";
-import { Tag, Descriptions, Table, Spin, Result, Button } from "antd";
+import { createContext, useContext, useEffect, useState } from "react";
+import { Tag, Descriptions, Table, Spin, Result, Button, Modal, Alert, Form, Input } from "antd";
 import { statusColor } from "../theme";
 
 export const fmt = (n) => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString("vi-VN"));
@@ -56,4 +56,24 @@ export const dash = (v) => (v === undefined || v === null || v === "" ? "—" : 
 export function Loading({ q }) {
   if (q.error) return <Result status="warning" title="Không tải được dữ liệu" subTitle={q.error} extra={<Button onClick={q.reload}>Thử lại</Button>} />;
   return <div style={{ padding: 80, textAlign: "center" }}><Spin size="large" /></div>;
+}
+
+/* Hộp thoại hủy chứng từ: bắt buộc nhập lý do (UC-15, UC-20) */
+export function CancelDialog({ open, title, okText, warning, note, onClose, onConfirm }) {
+  const [form] = Form.useForm();
+  const [busy, setBusy] = useState(false);
+  const ok = async () => {
+    let v; try { v = await form.validateFields(); } catch { return; }
+    setBusy(true);
+    try { await onConfirm(v.reason.trim()); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} title={title} onCancel={onClose} onOk={ok} confirmLoading={busy} okText={okText} okButtonProps={{ danger: true }} cancelText="Quay lại" destroyOnClose>
+      <Alert type="warning" showIcon style={{ margin: "12px 0 16px" }} message={warning} description={note} />
+      <Form form={form} layout="vertical" requiredMark preserve={false}>
+        <Form.Item label="Lý do hủy" name="reason" style={{ marginBottom: 0 }} rules={[{ required: true, whitespace: true, message: "Vui lòng nhập lý do hủy" }]}>
+          <Input.TextArea rows={3} maxLength={500} placeholder="Ghi rõ lý do để người liên quan nắm được" /></Form.Item>
+      </Form>
+    </Modal>
+  );
 }
