@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import dayjs from "dayjs";
 import { api, useApi, isoDate } from "../api";
 import { item, itemLabel, itemOptions, supplier, supplierOptions } from "../data/lookups";
-import { PageHead, StatusTag, Info, Loading, CancelDialog, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, Loading, CancelDialog, fmt, dash, searchable, useListFilters } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const inRange = (s, r) => !r || (s && dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
@@ -15,22 +15,24 @@ const short = (s) => supplier(s).name.replace(/^(Công ty (TNHH|CP) |Xưởng Ph
 export function RFQList() {
   const nav = useNavigate();
   const q = useApi("/rfqs");
-  const [f, setF] = useState({});
-  const [form] = Form.useForm();
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status"), waiting: p.get("waiting") === "1" || undefined }));
+  // "Đang chờ báo giá": đã gửi, còn hạn phản hồi và còn NCC chưa gửi báo giá (khớp thẻ ở Trang chủ)
+  const waiting = (r) => r.status === "Đã gửi" && dayjs(r.deadline, D) >= dayjs().startOf("day") && r.quoteCount < r.suppliers.length;
   const data = (q.data || []).filter((r) => (!f.code || r.code.includes(f.code.trim().toUpperCase())) && (!f.status || r.status === f.status)
-    && (!f.sup || r.suppliers.includes(f.sup)) && inRange(r.deadline, f.deadline));
+    && (!f.sup || r.suppliers.includes(f.sup)) && inRange(r.deadline, f.deadline) && (!f.waiting || waiting(r)));
   return (
     <div className="page-stack">
       <PageHead title="Yêu cầu báo giá (RFQ)" crumbs={["NCC và báo giá", "Yêu cầu báo giá"]}
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav("/rfq/new")}>Lập RFQ</Button>} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}>
           <Row gutter={16} align="bottom">
-            <Col span={5}><Form.Item label="Mã RFQ" name="code"><Input allowClear /></Form.Item></Col>
+            <Col span={4}><Form.Item label="Mã RFQ" name="code"><Input allowClear /></Form.Item></Col>
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả" options={["Nháp", "Đã gửi", "Đã hủy"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={5}><Form.Item label="Hạn phản hồi" name="deadline"><DatePicker.RangePicker format={D} placeholder={["Từ ngày", "Đến ngày"]} style={{ width: "100%" }} /></Form.Item></Col>
-            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
-            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
+            <Col flex="none"><Form.Item name="waiting" valuePropName="checked"><Checkbox>Chỉ RFQ đang chờ báo giá</Checkbox></Form.Item></Col>
+            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>
@@ -113,7 +115,7 @@ function RFQFormInner({ existing, pool }) {
           <Card title="Nhà cung cấp nhận RFQ">
             <Form.Item label="Nhà cung cấp" name="suppliers" rules={[{ required: true, message: "Chọn ít nhất một nhà cung cấp" }]}
               extra="Danh sách chỉ gồm nhà cung cấp đang hợp tác." style={{ marginBottom: 0 }}>
-              <Select mode="multiple" options={supplierOptions(true)} placeholder="Chọn nhà cung cấp" optionFilterProp="label" />
+              <Select mode="multiple" options={supplierOptions(true)} placeholder="Chọn nhà cung cấp" {...searchable} />
             </Form.Item>
           </Card>
           <div className="actions-bar">
@@ -262,8 +264,7 @@ function QuoteFormInner({ d }) {
 /* MH-12 · Danh sách báo giá (UC-07) */
 export function QuoteList() {
   const q = useApi("/quotations");
-  const [f, setF] = useState({});
-  const [form] = Form.useForm();
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ rfq: p.get("rfq") }));
   const all = q.data || [];
   const data = all.filter((x) => (!f.rfq || x.rfq === f.rfq) && (!f.sup || x.supplier === f.sup) && (!f.pr || x.prs.includes(f.pr))
     && (!f.item || x.items.includes(f.item)) && inRange(x.receivedAt, f.date));
@@ -271,13 +272,13 @@ export function QuoteList() {
     <div className="page-stack">
       <PageHead title="Báo giá" crumbs={["NCC và báo giá", "Báo giá"]} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}><Row gutter={16} align="bottom">
-          <Col span={4}><Form.Item label="RFQ" name="rfq"><Select allowClear placeholder="Tất cả" options={[...new Set(all.map((x) => x.rfq))].map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
-          <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
-          <Col span={4}><Form.Item label="PR" name="pr"><Select allowClear placeholder="Tất cả" options={[...new Set(all.flatMap((x) => x.prs))].sort().map((c) => ({ value: c, label: c }))} /></Form.Item></Col>
-          <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear placeholder="Tất cả" options={itemOptions()} /></Form.Item></Col>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}><Row gutter={16} align="bottom">
+          <Col span={4}><Form.Item label="RFQ" name="rfq"><Select allowClear placeholder="Tất cả" options={[...new Set(all.map((x) => x.rfq))].map((c) => ({ value: c, label: c }))} {...searchable} /></Form.Item></Col>
+          <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
+          <Col span={4}><Form.Item label="PR" name="pr"><Select allowClear placeholder="Tất cả" options={[...new Set(all.flatMap((x) => x.prs))].sort().map((c) => ({ value: c, label: c }))} {...searchable} /></Form.Item></Col>
+          <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear placeholder="Tất cả" options={itemOptions()} {...searchable} /></Form.Item></Col>
           <Col span={4}><Form.Item label="Ngày nhận" name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-          <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+          <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
         </Row></Form>
       </Card>
       <Card styles={{ body: { padding: 0 } }}>

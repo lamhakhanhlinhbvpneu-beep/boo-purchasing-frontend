@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Card, Form, Select, DatePicker, Button, Table, Row, Col, Tag, Menu, Statistic, Alert, Typography, App } from "antd";
 import { BarChartOutlined } from "@ant-design/icons";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { ROLES } from "../data/constants";
 import { supplier, supplierOptions } from "../data/lookups";
-import { PageHead, StatusTag, fmt } from "../components/ui";
+import { PageHead, StatusTag, fmt, searchable, rangeParam } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const TYPES = [
@@ -23,7 +23,9 @@ export default function Reports() {
   const { message } = App.useApp();
   const { user } = useAuth();
   const canOpen = user.role === ROLES.MUA;
-  const [type, setType] = useState("po");
+  // Có thể mở sẵn một báo cáo và khoảng thời gian qua địa chỉ trang (vd. từ thẻ ở Trang chủ)
+  const [params] = useSearchParams();
+  const [type, setType] = useState(TYPES.some((t) => t[0] === params.get("type")) ? params.get("type") : "po");
   const [ROWS, setRows] = useState([]);
   const [SUM, setSum] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -37,7 +39,7 @@ export default function Reports() {
       else if (t === "po") setRows(await api("GET", `/reports/po?${new URLSearchParams({ ...base, ...(sup ? { supplier: sup } : {}), ...(st ? { status: st } : {}) })}`));
     } catch (e) { message.error(e.message); } finally { setLoading(false); }
   };
-  const initRange = [dayjs().subtract(2, "month").startOf("month"), dayjs()];
+  const initRange = rangeParam(params.get("range")) || [dayjs().subtract(2, "month").startOf("month"), dayjs()];
   useEffect(() => { run({ range: initRange }); }, []); // eslint-disable-line
   const pick = (k) => { setType(k); const v = form.getFieldsValue(); if (v.range) run(v, k); };
   const total = ROWS.reduce((s, r) => s + r.value, 0);
@@ -63,7 +65,7 @@ export default function Reports() {
                 <Row gutter={16} align="bottom">
                   <Col span={9}><Form.Item label="Khoảng thời gian" name="range" rules={[{ required: true, message: "Vui lòng chọn khoảng thời gian" }]}>
                     <DatePicker.RangePicker format={D} style={{ width: "100%" }} placeholder={["Từ ngày", "Đến ngày"]} /></Form.Item></Col>
-                  {type !== "sum" && <><Col span={6}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
+                  {type !== "sum" && <><Col span={6}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
                   <Col span={5}><Form.Item label="Trạng thái PO" name="st"><Select allowClear placeholder="Tất cả" options={["Đã tạo", "Đã gửi NCC", "Nhận một phần", "Hoàn tất", "Đã hủy"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col></>}
                   <Col flex="none"><Form.Item><Button type="primary" htmlType="submit" loading={loading} icon={<BarChartOutlined />}>Xem báo cáo</Button></Form.Item></Col>
                 </Row>

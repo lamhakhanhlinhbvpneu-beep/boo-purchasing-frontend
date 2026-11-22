@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Form, Input, Select, DatePicker, Button, Table, Row, Col, Space, App, Modal, Tabs, Typography, Progress, Alert } from "antd";
+import { AutoComplete, Card, Form, Input, Select, DatePicker, Button, Table, Row, Col, Space, App, Modal, Tabs, Typography, Progress, Alert } from "antd";
 import { SearchOutlined, SaveOutlined, SendOutlined, PrinterOutlined, EditOutlined, InboxOutlined, StopOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { api, useApi, isoDate } from "../api";
 import { ROLES, WAREHOUSE_ADDR } from "../data/constants";
 import { item, itemLabel, supplier, supplierOptions, warehouses } from "../data/lookups";
-import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash, searchable, matchOption, useListFilters } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const inRange = (s, r) => !r || (s && dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
@@ -22,23 +22,23 @@ export function POList() {
   const { user } = useAuth();
   const isKho = user.role === ROLES.KHO;
   const q = useApi("/pos");
-  const [form] = Form.useForm();
-  const [f, setF] = useState({});
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status") }));
+  const srcOptions = [...new Set((q.data || []).flatMap((p) => [p.proposal, ...p.sourcePRs]))].sort().reverse().map((c) => ({ value: c, label: c }));
   const data = (q.data || []).filter((p) => (!f.code || p.code.includes(f.code.trim().toUpperCase())) && (!f.status || p.status === f.status) && (!f.sup || p.supplier === f.sup)
     && (!f.src || [p.proposal, ...p.sourcePRs].some((x) => x.includes(f.src.trim().toUpperCase()))) && inRange(isKho ? p.expectedDate : p.createdAt, f.date));
   return (
     <div className="page-stack">
       <PageHead title={isKho ? "PO cần nhận" : "Đơn mua hàng (PO)"} crumbs={["Đơn mua hàng", isKho ? "PO cần nhận" : "Đơn mua hàng"]} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}>
           <Row gutter={16} align="bottom">
             <Col span={4}><Form.Item label="Mã PO" name="code"><Input allowClear /></Form.Item></Col>
-            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
-            {!isKho && <Col span={4}><Form.Item label="Đề xuất / PR nguồn" name="src"><Input allowClear /></Form.Item></Col>}
+            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
+            {!isKho && <Col span={4}><Form.Item label="Đề xuất / PR nguồn" name="src"><AutoComplete allowClear placeholder="Gõ hoặc chọn mã" options={srcOptions} filterOption={matchOption} /></Form.Item></Col>}
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả"
               options={(isKho ? ["Đã gửi NCC", "Nhận một phần"] : ["Đã tạo", "Đã gửi NCC", "Nhận một phần", "Hoàn tất", "Đã hủy"]).map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={4}><Form.Item label={isKho ? "Ngày giao dự kiến" : "Ngày tạo"} name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>

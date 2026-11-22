@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Radio, Modal, Tabs, Typography, Steps, Empty } from "antd";
+import { AutoComplete, Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Radio, Modal, Tabs, Typography, Steps, Empty } from "antd";
 import { PlusOutlined, SearchOutlined, SendOutlined, SaveOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, ShoppingCartOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { api, useApi } from "../api";
 import { ROLES } from "../data/constants";
 import { item, itemLabel, supplier, supplierOptions } from "../data/lookups";
-import { PageHead, StatusTag, Info, HistoryTable, Loading, CancelDialog, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, CancelDialog, fmt, dash, searchable, matchOption, rangeParam, useListFilters } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const STATUSES = ["Nháp", "Chờ phê duyệt", "Cần điều chỉnh", "Được phê duyệt", "Đã tạo PO", "Đã hủy"];
@@ -18,13 +18,17 @@ const numFmt = { formatter: (v) => (v ? Number(v).toLocaleString("vi-VN") : ""),
 export function ProposalList() {
   const { user } = useAuth();
   const nav = useNavigate();
-  const [params] = useSearchParams();
   const isQL = user.role === ROLES.QL;
   const q = useApi("/proposals");
-  const [f, setF] = useState({ status: params.get("status") || (isQL ? "Chờ phê duyệt" : undefined) });
-  const [form] = Form.useForm();
+  // Quản lý mở trang không kèm điều kiện -> mặc định xem đề xuất chờ phê duyệt
+  const { form, f, setF, init, reset } = useListFilters((p) => ({
+    status: p.get("status") || (isQL && !p.toString() ? "Chờ phê duyệt" : undefined),
+    decision: p.get("decision"), decided: rangeParam(p.get("decided")),
+  }));
+  const decided = (p) => (!f.decision && !f.decided) || p.decisions.some((d) => (!f.decision || d.result === f.decision) && inRange(d.at, f.decided));
+  const prOptions = [...new Set((q.data || []).flatMap((p) => p.sourcePRs))].sort().reverse().map((c) => ({ value: c, label: c }));
   const data = (q.data || []).filter((p) => (!f.status || p.status === f.status) && (!f.code || p.code.includes(f.code.trim().toUpperCase()))
-    && (!f.sup || p.supplier === f.sup) && (!f.pr || p.sourcePRs.some((x) => x.includes(f.pr.trim().toUpperCase()))) && inRange(p.createdAt, f.date));
+    && (!f.sup || p.supplier === f.sup) && (!f.pr || p.sourcePRs.some((x) => x.includes(f.pr.trim().toUpperCase()))) && inRange(p.createdAt, f.date) && decided(p));
   const action = (p) => {
     if (isQL) return <Link to={`/proposals/${p.code}`}>{p.status === "Chờ phê duyệt" ? "Xem xét" : "Xem"}</Link>;
     if (p.status === "Cần điều chỉnh" || p.status === "Nháp") return <Link to={`/proposals/${p.code}/edit`}>{p.status === "Nháp" ? "Sửa" : "Điều chỉnh"}</Link>;
@@ -36,14 +40,16 @@ export function ProposalList() {
       <PageHead title="Đề xuất mua hàng" crumbs={["Đề xuất mua hàng"]}
         extra={!isQL && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("/proposals/new")}>Lập đề xuất</Button>} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF} initialValues={f}>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}>
           <Row gutter={16} align="bottom">
             <Col span={4}><Form.Item label="Mã đề xuất" name="code"><Input allowClear /></Form.Item></Col>
-            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
-            <Col span={4}><Form.Item label="PR nguồn" name="pr"><Input allowClear /></Form.Item></Col>
+            <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
+            <Col span={4}><Form.Item label="PR nguồn" name="pr"><AutoComplete allowClear placeholder="Gõ hoặc chọn mã PR" options={prOptions} filterOption={matchOption} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả" options={STATUSES.filter((s) => !isQL || s !== "Nháp").map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Ngày lập" name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.setFieldsValue({ code: undefined, sup: undefined, pr: undefined, status: undefined, date: undefined }); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+            <Col span={4}><Form.Item label="Kết quả duyệt" name="decision"><Select allowClear placeholder="Tất cả" options={["Được phê duyệt", "Không phê duyệt"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
+            <Col span={6}><Form.Item label="Ngày duyệt" name="decided"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} style={{ width: "100%" }} /></Form.Item></Col>
+            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>

@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { api, useApi, isoDate } from "../api";
 import { ROLES } from "../data/constants";
 import { departments, item, itemLabel, itemOptions } from "../data/lookups";
-import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash, searchable, useListFilters } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const inRange = (s, r) => !r || (dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
@@ -18,8 +18,7 @@ export function PRList() {
   const nav = useNavigate();
   const isReq = user.role === ROLES.BPYC;
   const q = useApi("/prs");
-  const [f, setF] = useState({});
-  const [form] = Form.useForm();
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status") }));
   const data = (q.data || [])
     .filter((p) => !f.code || p.code.includes(f.code.trim().toUpperCase()))
     .filter((p) => !f.dept || p.department === f.dept)
@@ -32,15 +31,15 @@ export function PRList() {
       <PageHead title="Yêu cầu mua hàng (PR)" crumbs={["Nhu cầu", "Yêu cầu mua hàng"]}
         extra={isReq && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("/pr/new")}>Lập PR</Button>} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}>
           <Row gutter={16} align="bottom">
             <Col span={4}><Form.Item label="Mã PR" name="code"><Input placeholder="PR-2026-..." allowClear /></Form.Item></Col>
-            {!isReq && <Col span={4}><Form.Item label="Bộ phận" name="dept"><Select allowClear placeholder="Tất cả" options={departments().map((d) => ({ value: d, label: d }))} /></Form.Item></Col>}
+            {!isReq && <Col span={4}><Form.Item label="Bộ phận" name="dept"><Select allowClear placeholder="Tất cả" options={departments().map((d) => ({ value: d, label: d }))} {...searchable} /></Form.Item></Col>}
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả"
               options={(isReq ? ["Nháp"] : []).concat(["Đã gửi", "Đã tổng hợp", "Đang xử lý mua hàng", "Đã hoàn tất"]).map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={5}><Form.Item label="Ngày lập" name="date"><DatePicker.RangePicker format={D} style={{ width: "100%" }} placeholder={["Từ ngày", "Đến ngày"]} /></Form.Item></Col>
-            <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear showSearch placeholder="Tất cả" options={itemOptions()} optionFilterProp="label" /></Form.Item></Col>
-            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+            <Col span={4}><Form.Item label="Mặt hàng" name="item"><Select allowClear placeholder="Tất cả" options={itemOptions()} {...searchable} /></Form.Item></Col>
+            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>
@@ -125,7 +124,7 @@ function PRFormInner({ existing }) {
                       { title: "STT", width: 60, render: (_, __, i) => i + 1 },
                       { title: <><span style={{ color: "#ff4d4f" }}>* </span>Mặt hàng</>, render: (_, f) => (
                         <Form.Item name={[f.name, "item"]} rules={[{ required: true, message: "Chọn mặt hàng" }]} style={{ margin: 0 }}>
-                          <Select showSearch placeholder="Chọn mặt hàng" options={itemOptions()} optionFilterProp="label" /></Form.Item>) },
+                          <Select placeholder="Chọn mặt hàng" options={itemOptions()} {...searchable} /></Form.Item>) },
                       { title: "Đơn vị tính", width: 120, render: (_, f) => <Form.Item noStyle shouldUpdate>{() => dash(item(form.getFieldValue(["lines", f.name, "item"]))?.unit)}</Form.Item> },
                       { title: <><span style={{ color: "#ff4d4f" }}>* </span>Số lượng</>, width: 170, render: (_, f) => (
                         <Form.Item name={[f.name, "qty"]} rules={[{ required: true, message: "Nhập số lượng" }, { type: "number", min: 0.01, message: "Số lượng phải lớn hơn 0" }]} style={{ margin: 0 }}>

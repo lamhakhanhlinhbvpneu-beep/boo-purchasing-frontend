@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Typography, Tabs } from "antd";
+import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Typography, Tabs, Checkbox } from "antd";
 import { SearchOutlined, SaveOutlined, CheckOutlined, PlusOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, useApi, isoDate } from "../api";
 import { item, itemLabel, itemOptions, supplier, supplierOptions, warehouses } from "../data/lookups";
-import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash } from "../components/ui";
+import { PageHead, StatusTag, Info, HistoryTable, Loading, fmt, dash, searchable, rangeParam, useListFilters } from "../components/ui";
 
 const D = "DD/MM/YYYY";
 const inRange = (s, r) => !r || (dayjs(s, D) >= r[0].startOf("day") && dayjs(s, D) <= r[1].endOf("day"));
@@ -14,23 +14,23 @@ const inRange = (s, r) => !r || (dayjs(s, D) >= r[0].startOf("day") && dayjs(s, 
 export function GRList() {
   const nav = useNavigate();
   const q = useApi("/grs");
-  const [form] = Form.useForm();
-  const [f, setF] = useState({});
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status"), inspected: rangeParam(p.get("inspected")) }));
   const data = (q.data || []).filter((g) => (!f.code || g.code.includes(f.code.trim().toUpperCase())) && (!f.po || g.po.includes(f.po.trim().toUpperCase()))
-    && (!f.status || g.status === f.status) && (!f.sup || g.supplier === f.sup) && inRange(g.receivedAt, f.date));
+    && (!f.status || g.status === f.status) && (!f.sup || g.supplier === f.sup) && inRange(g.receivedAt, f.date) && (!f.inspected || (g.inspectedAt && inRange(g.inspectedAt, f.inspected))));
   return (
     <div className="page-stack">
       <PageHead title="Phiếu nhận hàng (GR)" crumbs={["Nhận hàng", "Phiếu nhận hàng"]}
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav("/po")}>Ghi nhận nhận hàng</Button>} />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}>
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}>
           <Row gutter={16} align="bottom">
             <Col span={4}><Form.Item label="Mã GR" name="code"><Input allowClear /></Form.Item></Col>
             <Col span={4}><Form.Item label="Mã PO" name="po"><Input allowClear /></Form.Item></Col>
             <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả" options={["Chờ kiểm tra", "Đã kiểm tra"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Ngày nhận" name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+            <Col span={4}><Form.Item label="Ngày kiểm tra" name="inspected"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
+            <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
       </Card>
@@ -189,20 +189,21 @@ function GRInspectInner({ g, p, readOnly }) {
 /* MH-23 · Theo dõi đổi trả / bổ sung (UC-24*, mức Could) */
 export function Returns() {
   const q = useApi("/rejected-items");
-  const [form] = Form.useForm();
-  const [f, setF] = useState({});
-  const data = (q.data || []).filter((r) => (!f.po || r.po.includes(f.po.trim().toUpperCase())) && (!f.sup || r.sup === f.sup) && (!f.item || r.item === f.item) && inRange(r.at, f.date));
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ pending: p.get("pending") === "1" || undefined }));
+  const data = (q.data || []).filter((r) => (!f.po || r.po.includes(f.po.trim().toUpperCase())) && (!f.sup || r.sup === f.sup) && (!f.item || r.item === f.item) && inRange(r.at, f.date)
+    && (!f.pending || r.left > 0));
   return (
     <div className="page-stack">
       <PageHead title="Theo dõi đổi trả / bổ sung hàng" crumbs={["Nhận hàng", "Đổi trả – bổ sung"]} />
       <Alert type="info" showIcon message="Danh sách hàng không đạt được ghi nhận khi kiểm tra. Chức năng xử lý đổi trả với nhà cung cấp sẽ được bổ sung trong phiên bản tiếp theo." />
       <Card>
-        <Form form={form} layout="vertical" onFinish={setF}><Row gutter={16} align="bottom">
+        <Form form={form} layout="vertical" onFinish={setF} initialValues={init}><Row gutter={16} align="bottom">
           <Col span={4}><Form.Item label="Mã PO" name="po"><Input allowClear /></Form.Item></Col>
-          <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} /></Form.Item></Col>
-          <Col span={5}><Form.Item label="Mặt hàng" name="item"><Select allowClear placeholder="Tất cả" options={itemOptions()} /></Form.Item></Col>
+          <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
+          <Col span={5}><Form.Item label="Mặt hàng" name="item"><Select allowClear placeholder="Tất cả" options={itemOptions()} {...searchable} /></Form.Item></Col>
           <Col span={5}><Form.Item label="Ngày ghi nhận" name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-          <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={() => { form.resetFields(); setF({}); }}>Đặt lại</Button></Space></Form.Item></Col>
+          <Col flex="none"><Form.Item name="pending" valuePropName="checked"><Checkbox>Chỉ dòng còn phải giao bù</Checkbox></Form.Item></Col>
+          <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
         </Row></Form>
       </Card>
       <Card styles={{ body: { padding: 0 } }}>

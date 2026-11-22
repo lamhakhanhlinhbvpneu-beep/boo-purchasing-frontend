@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Tag, Descriptions, Table, Spin, Result, Button, Modal, Alert, Form, Input } from "antd";
+import { useSearchParams } from "react-router-dom";
+import dayjs from "dayjs";
 import { statusColor } from "../theme";
 
 export const fmt = (n) => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString("vi-VN"));
@@ -76,4 +78,37 @@ export function CancelDialog({ open, title, okText, warning, note, onClose, onCo
       </Form>
     </Modal>
   );
+}
+
+// Ô chọn gõ để tìm: không phân biệt hoa/thường và dấu tiếng Việt, tìm cả theo mã (vd. "vai", "NCC-0012")
+const fold = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+export const matchOption = (input, o) => fold(`${typeof o?.label === "string" ? o.label : ""} ${o?.value ?? ""}`).includes(fold(input));
+export const searchable = { showSearch: true, filterOption: matchOption };
+
+// Khoảng ngày trên địa chỉ trang: "YYYY-MM-DD~YYYY-MM-DD" -> [dayjs, dayjs]
+export const rangeParam = (v) => {
+  const [a, b] = String(v || "").split("~");
+  return a && b && dayjs(a).isValid() && dayjs(b).isValid() ? [dayjs(a), dayjs(b)] : undefined;
+};
+
+// Bộ lọc của trang danh sách lấy giá trị ban đầu từ địa chỉ trang (vd. bấm thẻ ở Trang chủ -> /po?status=Đã tạo).
+// parse(params) trả về giá trị ban đầu của các ô lọc; đổi địa chỉ (bấm thẻ khác, menu bên trái) thì lọc lại.
+export function useListFilters(parse) {
+  const [params, setParams] = useSearchParams();
+  const key = params.toString();
+  const init = useMemo(() => Object.fromEntries(Object.entries(parse(params)).filter(([, v]) => v !== undefined && v !== null && v !== "")), [key]); // eslint-disable-line
+  const [form] = Form.useForm();
+  const [f, setF] = useState(init);
+  const cleared = useRef(false);
+  useEffect(() => {
+    if (cleared.current) { cleared.current = false; return; }
+    form.resetFields(); form.setFieldsValue(init); setF(init);
+  }, [key]); // eslint-disable-line
+  // "Đặt lại": xóa hết điều kiện lọc, kể cả điều kiện đến từ địa chỉ trang
+  const reset = () => {
+    form.setFieldsValue(Object.fromEntries(Object.keys(form.getFieldsValue(true)).map((k) => [k, undefined])));
+    setF({});
+    if (key) { cleared.current = true; setParams({}, { replace: true }); }
+  };
+  return { form, f, setF, init, reset };
 }
