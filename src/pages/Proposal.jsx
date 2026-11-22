@@ -25,7 +25,8 @@ export function ProposalList() {
     status: p.get("status") || (isQL && !p.toString() ? "Chờ phê duyệt" : undefined),
     decision: p.get("decision"), decided: rangeParam(p.get("decided")),
   }));
-  const decided = (p) => (!f.decision && !f.decided) || p.decisions.some((d) => (!f.decision || d.result === f.decision) && inRange(d.at, f.decided));
+  // Lọc theo quyết định GẦN NHẤT của Quản lý: đề xuất từng bị trả lại nhưng sau đó đã được duyệt chỉ tính là "Được phê duyệt"
+  const decided = (p) => (!f.decision && !f.decided) || (p.lastDecision && (!f.decision || p.lastDecision.result === f.decision) && inRange(p.lastDecision.at, f.decided));
   const prOptions = [...new Set((q.data || []).flatMap((p) => p.sourcePRs))].sort().reverse().map((c) => ({ value: c, label: c }));
   const data = (q.data || []).filter((p) => (!f.status || p.status === f.status) && (!f.code || p.code.includes(f.code.trim().toUpperCase()))
     && (!f.sup || p.supplier === f.sup) && (!f.pr || p.sourcePRs.some((x) => x.includes(f.pr.trim().toUpperCase()))) && inRange(p.createdAt, f.date) && decided(p));
@@ -47,8 +48,8 @@ export function ProposalList() {
             <Col span={4}><Form.Item label="PR nguồn" name="pr"><AutoComplete allowClear placeholder="Gõ hoặc chọn mã PR" options={prOptions} filterOption={matchOption} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Trạng thái" name="status"><Select allowClear placeholder="Tất cả" options={STATUSES.filter((s) => !isQL || s !== "Nháp").map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
             <Col span={4}><Form.Item label="Ngày lập" name="date"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} /></Form.Item></Col>
-            <Col span={4}><Form.Item label="Kết quả duyệt" name="decision"><Select allowClear placeholder="Tất cả" options={["Được phê duyệt", "Không phê duyệt"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
-            <Col span={6}><Form.Item label="Ngày duyệt" name="decided"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} style={{ width: "100%" }} /></Form.Item></Col>
+            <Col span={4}><Form.Item label="Kết quả duyệt gần nhất" name="decision"><Select allowClear placeholder="Tất cả" options={["Được phê duyệt", "Không phê duyệt"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col>
+            <Col span={6}><Form.Item label="Ngày duyệt gần nhất" name="decided"><DatePicker.RangePicker format={D} placeholder={["Từ", "Đến"]} style={{ width: "100%" }} /></Form.Item></Col>
             <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
