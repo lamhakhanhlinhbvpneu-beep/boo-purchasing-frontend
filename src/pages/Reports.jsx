@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Card, Form, Select, DatePicker, Button, Table, Row, Col, Tag, Menu, Statistic, Alert, Typography, App } from "antd";
-import { BarChartOutlined } from "@ant-design/icons";
+import { Card, Form, Select, DatePicker, Button, Table, Row, Col, Tag, Menu, Statistic, Alert, Typography, App, Space } from "antd";
+import { BarChartOutlined, FileExcelOutlined } from "@ant-design/icons";
 import { Link, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api } from "../api";
@@ -8,6 +8,7 @@ import { useAuth } from "../auth";
 import { ROLES } from "../data/constants";
 import { supplier, supplierOptions } from "../data/lookups";
 import { PageHead, StatusTag, fmt, searchable, rangeParam } from "../components/ui";
+import { exportPOReport, exportSummary } from "../data/exportExcel";
 
 const D = "DD/MM/YYYY";
 const TYPES = [
@@ -29,6 +30,8 @@ export default function Reports() {
   const [ROWS, setRows] = useState([]);
   const [SUM, setSum] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [crit, setCrit] = useState(null); // tiêu chí của lần xem gần nhất, dùng khi xuất Excel
+  const [exporting, setExporting] = useState(false);
   const [form] = Form.useForm();
   const run = async ({ range, sup, st }, t = type) => {
     if (range[1].diff(range[0], "month", true) > 12) { message.error("Vui lòng chọn khoảng thời gian không quá 12 tháng"); return; }
@@ -37,6 +40,7 @@ export default function Reports() {
       const base = { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
       if (t === "sum") setSum(await api("GET", `/reports/summary?${new URLSearchParams(base)}`));
       else if (t === "po") setRows(await api("GET", `/reports/po?${new URLSearchParams({ ...base, ...(sup ? { supplier: sup } : {}), ...(st ? { status: st } : {}) })}`));
+      setCrit({ type: t, range, sup: t === "sum" ? undefined : sup, st: t === "sum" ? undefined : st });
     } catch (e) { message.error(e.message); } finally { setLoading(false); }
   };
   const initRange = rangeParam(params.get("range")) || [dayjs().subtract(2, "month").startOf("month"), dayjs()];
@@ -46,6 +50,15 @@ export default function Reports() {
   const max = Math.max(1, ...ROWS.map((r) => r.value));
   const sum = (k) => ROWS.reduce((s, r) => s + r[k], 0);
   const level = TYPES.find((t) => t[0] === type)[2];
+  // Xuất đúng số liệu đang hiển thị (theo tiêu chí của lần bấm "Xem báo cáo" gần nhất)
+  const canExport = !loading && crit?.type === type && (type === "sum" ? !!SUM : type === "po" && ROWS.length > 0);
+  const doExport = async () => {
+    setExporting(true);
+    try {
+      if (type === "sum") await exportSummary(SUM, crit, user); else await exportPOReport(ROWS, crit, user);
+      message.success("Đã xuất file Excel");
+    } catch (e) { message.error("Không xuất được file Excel, vui lòng thử lại"); } finally { setExporting(false); }
+  };
 
   return (
     <div className="page-stack">
@@ -67,7 +80,10 @@ export default function Reports() {
                     <DatePicker.RangePicker format={D} style={{ width: "100%" }} placeholder={["Từ ngày", "Đến ngày"]} /></Form.Item></Col>
                   {type !== "sum" && <><Col span={6}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
                   <Col span={5}><Form.Item label="Trạng thái PO" name="st"><Select allowClear placeholder="Tất cả" options={["Đã tạo", "Đã gửi NCC", "Nhận một phần", "Hoàn tất", "Đã hủy"].map((s) => ({ value: s, label: s }))} /></Form.Item></Col></>}
-                  <Col flex="none"><Form.Item><Button type="primary" htmlType="submit" loading={loading} icon={<BarChartOutlined />}>Xem báo cáo</Button></Form.Item></Col>
+                  <Col flex="none"><Form.Item><Space>
+                    <Button type="primary" htmlType="submit" loading={loading} icon={<BarChartOutlined />}>Xem báo cáo</Button>
+                    {level !== "Sắp có" && <Button icon={<FileExcelOutlined />} onClick={doExport} loading={exporting} disabled={!canExport}>Xuất Excel</Button>}
+                  </Space></Form.Item></Col>
                 </Row>
               </Form>
             </Card>
