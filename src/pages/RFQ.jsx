@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Checkbox, Typography, Tag } from "antd";
+import { Card, Form, Input, Select, DatePicker, Button, Table, InputNumber, Row, Col, Space, App, Alert, Checkbox, Typography, Tag, Tooltip } from "antd";
 import { PlusOutlined, SearchOutlined, SendOutlined, SaveOutlined, PrinterOutlined, BarChartOutlined, CloseCircleOutlined, WarningFilled, LockOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -146,7 +146,9 @@ export function RFQDetail() {
     <div className="page-stack">
       <PageHead title={r.code} status={r.status} crumbs={[{ t: "Yêu cầu báo giá", to: "/rfq" }, r.code]}
         extra={<>
-          {sent && <Button danger icon={<CloseCircleOutlined />} onClick={() => setCancelOpen(true)}>Hủy RFQ</Button>}
+          {(sent || r.status === "Nháp") && (r.quoteCount > 0
+            ? <Tooltip title="Yêu cầu báo giá đã có báo giá được ghi nhận nên không hủy được"><Button danger disabled icon={<CloseCircleOutlined />}>Hủy RFQ</Button></Tooltip>
+            : <Button danger icon={<CloseCircleOutlined />} onClick={() => setCancelOpen(true)}>Hủy RFQ</Button>)}
           {r.status !== "Đã hủy" && <Button icon={<PrinterOutlined />} onClick={() => nav(`/rfq/${r.code}/print`)}>Xem / In RFQ</Button>}
           {r.status === "Nháp" && <Button type="primary" onClick={() => nav(`/rfq/${r.code}/edit`)}>Chỉnh sửa</Button>}
           {sent && <Button type="primary" icon={<BarChartOutlined />} onClick={() => nav(`/rfq/${r.code}/compare`)}>So sánh báo giá</Button>}
