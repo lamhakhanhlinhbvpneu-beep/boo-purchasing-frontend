@@ -81,7 +81,7 @@ export function PrintRFQ() {
           <tr key={l.item}><td className="c">{i + 1}</td><td>{l.item} – {item(l.item).name}{item(l.item).spec ? `, ${item(l.item).spec}` : ""}</td>
             <td className="c">{item(l.item).unit}</td><td className="r">{fmt(l.qty)}</td><td className="c">{l.needed}</td></tr>))}</tbody>
       </table>
-      <p className="indent">Báo giá xin ghi rõ: đơn giá (đồng Việt Nam), thời gian giao hàng và điều kiện thanh toán.{r.note ? ` Lưu ý: ${r.note.charAt(0).toLowerCase() + r.note.slice(1)}.` : ""}</p>
+      <p className="indent">Báo giá xin ghi rõ: đơn giá chưa bao gồm thuế GTGT (đồng Việt Nam), thời gian giao hàng và điều kiện thanh toán.{r.note ? ` Lưu ý: ${r.note.charAt(0).toLowerCase() + r.note.slice(1)}.` : ""}</p>
       <p className="indent">Thời hạn gửi báo giá: trước {longDate(r.deadline)}, qua thư điện tử mua.hang@boofashion.vn hoặc gửi trực tiếp đến Bộ phận Mua hàng &amp; Cung ứng.</p>
       <p className="indent">Trân trọng cảm ơn sự hợp tác của Quý Công ty./.</p>
       <div className="sign">
@@ -113,14 +113,15 @@ export function PrintPO() {
         <tbody>
           {p.lines.map((l, i) => (<tr key={l.id}><td className="c">{i + 1}</td><td>{l.item} – {item(l.item).name}</td><td className="c">{item(l.item).unit}</td>
             <td className="r">{fmt(l.qty)}</td><td className="r">{fmt(l.price)}</td><td className="r">{fmt(l.qty * l.price)}</td></tr>))}
-          <tr><td /><td colSpan={4}><b>Tổng cộng</b></td><td className="r"><b>{fmt(total)}</b></td></tr>
+          <tr><td /><td colSpan={4}><b>Tổng cộng (chưa bao gồm thuế GTGT)</b></td><td className="r"><b>{fmt(total)}</b></td></tr>
         </tbody>
       </table>
       <p><i>Số tiền bằng chữ: {toWords(total)}.</i></p>
       <p>1. Thời gian giao hàng: {longDate(p.expectedDate)}.</p>
       <p>2. Địa điểm giao hàng: {PRINT_ADDR[p.location] || p.address}.</p>
       <p>3. Điều kiện thanh toán: {p.payment ? `${p.payment.charAt(0).toLowerCase() + p.payment.slice(1)} kể từ ngày nhận đủ hàng đạt yêu cầu` : "theo thỏa thuận giữa hai bên"}.</p>
-      {p.additionalTerms && <p>4. Điều khoản bổ sung: {p.additionalTerms.charAt(0).toLowerCase() + p.additionalTerms.slice(1)}.</p>}
+      <p>4. Thuế GTGT: đơn giá và tổng cộng trên chưa bao gồm thuế GTGT; thuế được tính theo hóa đơn GTGT do bên bán xuất.</p>
+      {p.additionalTerms && <p>5. Điều khoản bổ sung: {p.additionalTerms.charAt(0).toLowerCase() + p.additionalTerms.slice(1)}.</p>}
       <div className="sign">
         <div><div className="role">ĐẠI DIỆN BÊN BÁN</div><div className="note">(Ký, ghi rõ họ tên, đóng dấu)</div><div className="name">{s.contact || " "}</div></div>
         <div><div className="role">ĐẠI DIỆN BÊN MUA</div><div className="note">(Ký, ghi rõ họ tên)</div><div className="name">{p.creator}</div></div>
