@@ -15,11 +15,12 @@ const short = (s) => supplier(s).name.replace(/^(Công ty (TNHH|CP) |Xưởng Ph
 export function RFQList() {
   const nav = useNavigate();
   const q = useApi("/rfqs");
-  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status"), waiting: p.get("waiting") === "1" || undefined }));
+  const { form, f, setF, init, reset } = useListFilters((p) => ({ status: p.get("status"), waiting: p.get("waiting") === "1" || undefined, overdue: p.get("overdue") === "1" || undefined }));
   // "Đang chờ báo giá": đã gửi, còn hạn phản hồi và còn NCC chưa gửi báo giá (khớp thẻ ở Trang chủ)
   const waiting = (r) => r.status === "Đã gửi" && dayjs(r.deadline, D) >= dayjs().startOf("day") && r.quoteCount < r.suppliers.length;
+  const overdue = (r) => r.status === "Đã gửi" && !!r.deadline && dayjs(r.deadline, D) < dayjs().startOf("day");
   const data = (q.data || []).filter((r) => (!f.code || r.code.includes(f.code.trim().toUpperCase())) && (!f.status || r.status === f.status)
-    && (!f.sup || r.suppliers.includes(f.sup)) && inRange(r.deadline, f.deadline) && (!f.waiting || waiting(r)));
+    && (!f.sup || r.suppliers.includes(f.sup)) && inRange(r.deadline, f.deadline) && (!f.waiting || waiting(r)) && (!f.overdue || overdue(r)));
   return (
     <div className="page-stack">
       <PageHead title="Yêu cầu báo giá (RFQ)" crumbs={["NCC và báo giá", "Yêu cầu báo giá"]}
@@ -32,6 +33,7 @@ export function RFQList() {
             <Col span={5}><Form.Item label="Hạn phản hồi" name="deadline"><DatePicker.RangePicker format={D} placeholder={["Từ ngày", "Đến ngày"]} style={{ width: "100%" }} /></Form.Item></Col>
             <Col span={5}><Form.Item label="Nhà cung cấp" name="sup"><Select allowClear placeholder="Tất cả" options={supplierOptions(false)} {...searchable} /></Form.Item></Col>
             <Col flex="none"><Form.Item name="waiting" valuePropName="checked"><Checkbox>Chỉ RFQ đang chờ báo giá</Checkbox></Form.Item></Col>
+            <Col flex="none"><Form.Item name="overdue" valuePropName="checked"><Checkbox>Chỉ RFQ quá hạn</Checkbox></Form.Item></Col>
             <Col flex="none"><Form.Item><Space><Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button><Button onClick={reset}>Đặt lại</Button></Space></Form.Item></Col>
           </Row>
         </Form>
